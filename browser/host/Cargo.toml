@@ -1,0 +1,12 @@
+[package]
+name = "rw-pass-browser-host"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+serde_json = "1"
+zeroize = "1"
+base64 = "0.22"
+crypto_box = { version = "=0.9.1", default-features = false, features = ["std", "salsa20", "getrandom"] }
+x25519-dalek = "2"

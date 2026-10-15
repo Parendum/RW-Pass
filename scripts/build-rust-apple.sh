@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export PATH="$HOME/.cargo/bin:$PATH"
+export CARGO_TARGET_DIR="$ROOT/core/target"
+case "${1:-}" in
+macos)
+  libraries=()
+  for architecture in ${ARCHS:-$(uname -m)}; do
+    case "$architecture" in arm64) target=aarch64-apple-darwin;; x86_64) target=x86_64-apple-darwin;; *) echo "Unsupported architecture: $architecture" >&2; exit 2;; esac
+    rustup target add "$target"
+    cargo build --manifest-path "$ROOT/core/Cargo.toml" --release --target "$target"
+    libraries+=("$CARGO_TARGET_DIR/$target/release/librw_pass_core.dylib")
+  done
+  mkdir -p "$CARGO_TARGET_DIR/release"
+  lipo -create "${libraries[@]}" -output "$CARGO_TARGET_DIR/release/librw_pass_core.dylib"
+  if [ -n "${TARGET_BUILD_DIR:-}" ]; then
+    destination="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
+    mkdir -p "$destination"
+    cp "$CARGO_TARGET_DIR/release/librw_pass_core.dylib" "$destination/"
+    install_name_tool -id '@rpath/librw_pass_core.dylib' "$destination/librw_pass_core.dylib"
+    if [ "${CODE_SIGNING_ALLOWED:-NO}" = YES ]; then codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$destination/librw_pass_core.dylib"; fi
+  fi
+  ;;
+ios)
+  if [[ "${PLATFORM_NAME:-iphoneos}" == iphonesimulator ]]; then
+    if [[ "${ARCHS:-arm64}" == x86_64 ]]; then target=x86_64-apple-ios; else target=aarch64-apple-ios-sim; fi
+  else target=aarch64-apple-ios; fi
+  rustup target add "$target"
+  export IPHONEOS_DEPLOYMENT_TARGET=15.0
+  cargo build --manifest-path "$ROOT/core/Cargo.toml" --release --target "$target"
+  destination="${BUILT_PRODUCTS_DIR:-$ROOT/app/ios/Rust/$target}/rw-pass-rust"
+  mkdir -p "$destination"
+  cp "$CARGO_TARGET_DIR/$target/release/librw_pass_core.a" "$destination/librw_pass_core.a"
+  ;;
+*) echo 'Usage: build-rust-apple.sh macos|ios' >&2; exit 2;;
+esac

@@ -1,0 +1,126 @@
+import Cocoa
+import FlutterMacOS
+
+class MainFlutterWindow: NSWindow {
+  private var platformBridge: PlatformBridge?
+  private(set) var desktopBridge: DesktopBridge?
+
+  override func awakeFromNib() {
+    let flutterViewController = FlutterViewController()
+    let windowFrame = self.frame
+    self.contentViewController = flutterViewController
+    self.setFrame(windowFrame, display: true)
+    RegisterGeneratedPlugins(registry: flutterViewController)
+    platformBridge = PlatformBridge(messenger: flutterViewController.engine.binaryMessenger)
+    desktopBridge = DesktopBridge(window: self, messenger: flutterViewController.engine.binaryMessenger)
+    super.awakeFromNib()
+  }
+}
+
+/// The status item retains a route back to the still-running Flutter window.
+/// Closing requests a graceful Dart exit whenever closing to the tray is off.
+final class DesktopBridge: NSObject, NSWindowDelegate {
+  private weak var window: NSWindow?
+  private let channel: FlutterMethodChannel
+  private var item: NSStatusItem?
+  private var closeToTray = true
+  private var quitPending = false
+  private(set) var allowExit = false
+
+  init(window: NSWindow, messenger: FlutterBinaryMessenger) {
+    self.window = window
+    channel = FlutterMethodChannel(name: "rw_pass/desktop", binaryMessenger: messenger)
+    super.init()
+    window.delegate = self
+    installTray()
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else { result(false); return }
+      switch call.method {
+      case "configure":
+        let args = call.arguments as? [String: Any]
+        self.closeToTray = args?["closeToTray"] as? Bool ?? true
+        if self.closeToTray { self.installTray() }
+        else {
+          self.removeTray()
+          self.show()
+        }
+        result(true)
+      case "show":
+        self.show()
+        result(true)
+      case "quit":
+        result(true)
+        DispatchQueue.main.async {
+          self.allowExit = true
+          NSApp.terminate(nil)
+        }
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private func installTray() {
+    guard item == nil else { return }
+    let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    if let button = status.button {
+      if let image = NSImage(named: NSImage.Name("TrayIcon"))?.copy() as? NSImage {
+        image.size = NSSize(width: 18, height: 18)
+        image.isTemplate = true
+        button.image = image
+      } else {
+        let image = NSApp.applicationIconImage.copy() as? NSImage
+        image?.size = NSSize(width: 18, height: 18)
+        button.image = image
+      }
+      button.toolTip = "RW Pass"
+    }
+    let menu = NSMenu()
+    for (title, action) in [("Show RW Pass", #selector(showAction)), ("Lock", #selector(lockAction)), ("Quit", #selector(quitAction))] {
+      let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: "")
+      menuItem.target = self
+      menu.addItem(menuItem)
+    }
+    status.menu = menu
+    item = status
+  }
+
+  private func removeTray() {
+    if let item = item { NSStatusBar.system.removeStatusItem(item) }
+    item = nil
+  }
+
+  func show() {
+    guard let window = window else { return }
+    NSApp.unhide(nil)
+    if window.isMiniaturized { window.deminiaturize(nil) }
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
+  func requestQuit() {
+    show()
+    guard !quitPending else { return }
+    quitPending = true
+    channel.invokeMethod("quit", arguments: nil) { [weak self] _ in self?.quitPending = false }
+  }
+
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    if allowExit { return true }
+    if closeToTray {
+      if item != nil { sender.orderOut(nil) }
+      else { sender.miniaturize(nil) }
+    } else { requestQuit() }
+    return false
+  }
+
+  @objc private func showAction() { show() }
+  @objc private func lockAction() {
+    channel.invokeMethod("lock", arguments: nil)
+  }
+  @objc private func quitAction() { requestQuit() }
+
+  deinit {
+    channel.setMethodCallHandler(nil)
+    removeTray()
+  }
+}

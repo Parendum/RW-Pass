@@ -1,0 +1,46 @@
+[package]
+name = "rw-pass-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT"
+
+[lib]
+name = "rw_pass_core"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+keepass = { path = "vendor/keepass", version = "=0.15.2", features = ["save_kdbx4"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+quick-xml = "0.42"
+zeroize = { version = "1", features = ["derive"] }
+getrandom = "0.3"
+sha2 = "0.10"
+sha2_otp = { package = "sha2", version = "0.11", features = ["zeroize"] }
+sha1 = { version = "0.11", features = ["zeroize"] }
+hmac = { version = "0.13", features = ["zeroize"] }
+data-encoding = "2"
+url = "2.5"
+hex = "0.4"
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
+fs2 = "0.4"
+russh = { version = "=0.64.1", default-features = false, features = ["ring", "rsa"] }
+russh-sftp = "=3.0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "io-util"] }
+
+[dev-dependencies]
+
+[build-dependencies]
+cc = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = "debuginfo"
+panic = "unwind"

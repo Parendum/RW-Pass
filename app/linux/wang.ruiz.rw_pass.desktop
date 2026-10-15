@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=RW Pass
+Comment=Encrypted password manager
+Exec=rw_pass
+Icon=wang.ruiz.rw_pass
+Terminal=false
+Categories=Utility;
+StartupWMClass=wang.ruiz.rw_pass
+StartupNotify=true

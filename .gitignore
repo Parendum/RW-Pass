@@ -1,0 +1,28 @@
+# Native builds and local test data
+**/target/
+artifacts/
+*.kdbx
+*.kdb
+*.keyx
+*.key
+*.rwpass-sync.json
+.DS_Store
+*.log
+__pycache__/
+
+# Public upstream interoperability fixtures are intentional source assets.
+!core/tests/fixtures/*.kdbx
+!core/tests/fixtures/*.keyx
+!core/tests/fixtures/*.key
+
+# Local upstream source references (tracked manifest only).
+/references/keepassxc/
+/references/keepassium/
+/references/keepass2android/
+/references/keepassxc-browser/
+
+# Private developer notes and local environment configuration
+/.local-notes/
+.env
+.env.*
+!.env.example

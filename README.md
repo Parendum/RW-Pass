@@ -1,0 +1,136 @@
+# RW Pass
+
+A local-first KeePass password manager: a portable **Rust core** and an adaptive **Flutter app**, with native platform unlock and mobile autofill integrations. Vaults remain ordinary encrypted `.kdbx` files. There is no account, server subscription, telemetry, or proprietary vault format.
+
+## What is implemented
+
+- KDBX 3/4 opening; KDBX 4.1 saving, including password + key file and key-file-only databases.
+- Vault creation, groups, entry editing/deletion, search, password generation, hidden passwords, clipboard clearing, inactivity/background locking and encrypted recovery copies.
+- Time-based one-time passwords (TOTP), including custom hash/length/period settings and Steam codes, stored in compatible protected KeePass fields.
+- Desktop group/sidebar/list/detail interface and mobile list/detail navigation. Desktop close-to-tray, Show/Lock/Quit tray actions, and window restoration for explicit browser unlock requests.
+- Portable Rust SFTP with password, private-key-file or built-in SSH-key authentication, explicit SHA256 host-key acceptance, encrypted offline cache, atomic uploads, retained encrypted backups and divergence detection.
+- Apple Keychain biometric unlock, Android biometric-bound Keystore unlock, and opt-in Linux fprintd + Secret Service convenience unlock.
+- A real iOS credential-provider extension and Android AutofillService. Both require authentication before releasing explicitly published credentials.
+- Desktop browser integration with either the RW Pass companion or official KeePassXC-Browser (or both). The official extension supports approved filling, saving/updating logins and TOTP; website matching uses exact origins.
+- Separate Rust/Flutter projects, platform build scripts, interoperability tests and platform documentation.
+
+This is an initial implementation, not an independently audited password-manager release. The upstream KDBX writer is marked experimental; RW Pass additionally decrypts and compares every serialized vault before replacement and refuses unrecognized XML extensions. Keep backups when evaluating existing databases. See [core compatibility and security boundaries](docs/CORE.md).
+
+## Run and build
+
+See [the testing guide](docs/QA.md) for automated checks, platform acceptance tests and validation limitations. Local build products are under `artifacts/` and are not checked into Git: Linux `RW-Pass-linux-x64.tar.gz`, macOS `rw-pass-macos-arm64.zip`, iOS `rw-pass-ios-simulator.zip` (plus an unsigned device archive), and Android `rw-pass-android-release.apk`. Checksums are in `artifacts/SHA256SUMS`.
+
+### Linux
+
+Install Flutter, Rust, CMake, Ninja, clang, GTK3 development packages and libsecret development packages. Then:
+
+```sh
+./scripts/build-linux.sh --release
+./scripts/launch-linux.sh
+```
+
+Keep the entire `bundle/` directory together. `librw_pass_core.so`, the Flutter engine and assets are required. The optional fingerprint feature additionally needs an active Secret Service, libfprint/fprintd and an enrolled supported reader. Enable its weaker-protection switch before remembering a vault key. Enable **Allow weaker Linux fingerprint unlock** in Settings, then select the fingerprint-unlock checkbox when opening your vault with its password.
+
+For an application-menu entry and the correct Wayland taskbar icon, run `./install-linux-desktop.py` inside the extracted Linux package (or `python3 scripts/install-linux-desktop.py` from the repository after building). See [the icon assets and regeneration guide](docs/BRANDING.md).
+
+Use `launch-rw-pass` in the packaged Linux folder. It prefers native Wayland on a Wayland desktop, avoiding an inherited `GDK_BACKEND=x11` setting that can make the UI too small on scaled displays. For explicit X11 compatibility, launch with `RW_PASS_GDK_BACKEND=x11`. Desktop interface size can be adjusted in **Settings → General → Interface size** and is saved separately from the system display scale.
+
+### macOS / iOS
+
+On a Mac with Flutter, Rust, CocoaPods and Xcode:
+
+```sh
+./scripts/build-macos.sh --release
+./scripts/build-ios.sh --simulator --debug
+```
+
+The checked-in Xcode projects build and link the Rust core automatically. macOS minimum is 12; iOS minimum is 15. The iOS project includes a separately embedded `CredentialProvider.appex`. Physical-device deployment and shared-Keychain autofill need matching developer-team provisioning for the app and extension. See [native setup and limitations](docs/NATIVE.md).
+
+For an SFTP server on your home or office network, allow RW Pass local-network access when Apple asks. If previously denied, enable it in the system's Privacy & Security settings before retrying the connection.
+
+### Android / Windows
+
+```sh
+# Android: Flutter Android toolchain, Rust targets, cargo-ndk and an NDK
+./scripts/build-android.sh --release
+```
+
+Android minimum is API 28. The current Android release configuration uses the development signing key; configure your own release signing before distribution.
+
+On Windows with Flutter's Visual Studio desktop prerequisites and Rust MSVC, run `scripts/build-windows.ps1`. See [Windows native integration](docs/WINDOWS.md) for its security model and verification status.
+
+## First use
+
+1. Create a vault or open/import an existing `.kdbx` file. On mobile, imports are copied into durable application documents; **Export encrypted vault** exports a usable KDBX copy.
+2. Save entries and groups normally. Edits are encrypted and saved automatically. **Save an encrypted copy** provides a separate recovery/export file without overwriting an existing file.
+3. For SFTP, open **Settings → Sync**. Enter the endpoint and remote path, probe the host fingerprint, verify it independently, then explicitly trust it. Download a remote vault into a local encrypted cache, or synchronize an open local vault to a new remote path. The toolbar shows a non-interactive **Local vault** status until a remote cache is downloaded or **Save connection & sync** explicitly links the open file. A saved connection never enables sync for a different local file. Connections saved by earlier versions need this explicit link once.
+4. Choose an SFTP authentication method: **Password**, **Private key file** (with an optional passphrase), or **RW Pass public/private key**. The built-in option creates an Ed25519 key in this device's private application storage. Click **Copy public key** and add that line to the server account's `~/.ssh/authorized_keys`. RW Pass reuses the key for later connections; only its public half is displayed or copied. Set up each device's public key on the server separately.
+5. SSH passwords and supplied-key passphrases stay in memory for the current unlocked session and are cleared at lock. Re-enter them when needed. The built-in private key persists in application storage, protected by the app sandbox or your desktop account's file permissions. Offline reads and edits use the normal local encrypted vault. A conflict preserves both copies and asks you to resolve it; entries are not silently merged.
+6. For biometric unlock, opt in while entering the master password. Mobile autofill is a separate opt-in in **Settings → Autofill**: publish the unlocked vault, then select RW Pass as the system autofill provider. The protected snapshot stays available after the app locks; refresh it after edits and clear it when disabling autofill.
+7. Follow [browser installation](docs/BROWSER.md) to load the browser extension and register its native host. Enable integration in **Settings → Browser** on desktop, choose RW Pass, KeePassXC-Browser or Both, unlock, and approve the requested action.
+
+Changes are saved to the local encrypted file immediately. For its linked SFTP connection, **Sync after unlocking** checks the server after password or fingerprint unlock, and **Sync after saving changes** sends saved edits (including browser changes). Both are enabled by default in **Settings → Sync**. A short delay combines nearby saves; newer remote copies are downloaded when safe, and conflicting copies are kept without overwriting either. Offline or unsuccessful sync leaves the local vault usable and displays a notice with retry and settings actions. There is no periodic polling: retry manually, unlock again, or save another edit to trigger another check. Before replacing an existing server database, RW Pass retains its previous encrypted version as `<remote>.rwpass-backup-<uuid>.kdbx`. **Settings → Sync → Backups to keep** defaults to **10** (set **0** to keep all). Older server backups are removed only after a replacement upload has been verified successfully; changing the setting alone, unchanged checks, downloads and failed/unconfirmed uploads do not trigger cleanup. Cleanup failures keep the upload successful and show a notice. Local recovery backups are unaffected.
+
+SFTP passwords and private-key passphrases remain session-only and are forgotten when the vault locks. Password connections therefore need their password entered again in **Settings → Sync**; the **RW Pass public/private key** option supports automatic checks without re-entering a connection password.
+
+Open **Settings** from the welcome screen or the vault toolbar. On desktop, **General** contains interface size and close-to-tray behavior, **Security** contains locking and device unlock, **Sync** contains SFTP, and **Browser** contains extension connections. On mobile, the sections are **Security**, **Sync**, and **Autofill**, which contains the system credential provider.
+
+## Desktop layout
+
+The desktop vault uses a compact KeePassXC-style layout: a collapsible group tree, a table of entries, and properties below the table. Drag the vertical divider to resize the tree or the horizontal divider to resize the properties panel; both sizes are remembered. Entries retain their saved KeePass icons. Passwords stay concealed until explicitly revealed. The phone layout retains its separate entry detail screen.
+
+Drag a group between tree rows to reorder siblings, or onto another group to move it inside. A line marks an insertion; a highlighted row marks the new parent. Hover over a collapsed group to expand it. The database root stays fixed. Group and context menus offer **Sort A–Z / Sort Z–A**, which sort the selected group’s descendants recursively; with the tree focused, **Ctrl+Down / Ctrl+Up** do the same. Group order is saved in the KDBX file. Drag entry rows onto the center of a group to move them there; entries cannot be dropped between groups. Ctrl/Cmd-click toggles selection and Shift-click selects a range, so several entries can be moved together; Ctrl/Cmd+A selects all visible entries when the table is focused. Moves save automatically and keep the current group or search open.
+
+## Password generator
+
+Open the dice button in the desktop toolbar or **Generate strong password** while editing an entry. The generator follows KeePassXC’s compact layout: a password preview with show/hide, regenerate and copy controls, a strength estimate, and separate **Password** and **Passphrase** tabs.
+
+Use the length slider or type an exact length. **Advanced** exposes individual symbol groups, additional/excluded characters, similar-character filtering, a character-from-every-group rule and a hexadecimal preset. Passphrases use the offline EFF large wordlist with configurable word count, separator and capitalization. Options are remembered between visits; generated passwords are not saved in preferences. In an entry, choose **Use password** to apply the result or **Close** to retain the original field. Copying uses the normal 30-second clipboard clearing.
+
+Right-click an entry-table heading to show or hide columns, or use **View → Columns…**. Drag headers to reorder them and their edges to resize. **Fit to window**, **Fit to contents** and **Reset to defaults** are available; visibility, order and widths persist across restarts. The clock marks entries with TOTP; double-click it to copy a fresh code (invalid settings open setup). Columns also include attachment indicators/names, creation/modification/expiry dates, entry content size, password strength, saved background-color swatches, masked passwords, group and group path. Dates use local time; size counts entry content, not encrypted file size. Strength uses the existing Rust estimator only while enabled. Existing saved layouts stay intact; reset adopts the new defaults with attachment/TOTP indicators and Modified visible. These are display options: attachment management and editing expiration dates or entry colors are not added.
+
+## One-time passwords
+
+On desktop, select an entry and choose **Entry → Set up TOTP…** (also available in the entry context menu). Paste a Base32 secret or an `otpauth://totp` setup link. Default settings use six digits, SHA-1 and a 30-second period; Custom and Steam options cover other services. **Ctrl/Cmd+T** copies a fresh code, and **Ctrl/Cmd+Shift+T** opens the code display. The properties panel shows the code and its expiry countdown.
+
+On mobile, open an entry and select **Set up one-time code**, or use the entry's actions menu. Tap the code to copy it; the countdown warns when it is nearly expired. The clock button in the entry list also copies a fresh code. Existing configurations can be edited or removed with confirmation.
+
+Secrets stay in the encrypted KDBX file, codes are generated offline in the Rust core, and copying uses the normal clipboard clearing. Existing KeePassXC/KeePassium `otp`, legacy `TOTP Seed`/`TOTP Settings`, and KeePass `TimeOtp-*` configurations are recognized. This implementation supports time-based codes; counter-based HOTP, camera/QR import/export and OTP autofill are not included. Setup accepts a manually entered secret or pasted setup link.
+
+## Project layout
+
+| Folder | Purpose |
+|---|---|
+| `core/` | Rust KDBX engine, cryptography integration, random generation, file safety, SFTP/sync, C ABI |
+| `app/lib/` | Shared Flutter interface, session controller, worker-isolate FFI, browser bridge |
+| `app/{linux,macos,ios,android,windows}/` | Platform runners, protected storage, biometric and autofill code |
+| `browser/` | RW Pass extension and Rust native host with official KeePassXC-Browser compatibility |
+| `integration/` | Independent KeePassXC/SFTP/browser transport tests |
+| `app/integration_test/` | Real Flutter → Rust create/edit/lock/reopen workflow |
+| `scripts/` | Build, project configuration and browser registration helpers |
+| `references/` | Local upstream source checkouts and [source-analysis notes](references/README.md) |
+| `docs/` | Architecture, platform security, compatibility and testing guides |
+
+## Test
+
+```sh
+cargo test --manifest-path core/Cargo.toml
+cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path browser/host/Cargo.toml
+cd app
+flutter analyze
+flutter test
+flutter test integration_test/vault_flow_test.dart -d linux
+```
+
+From the repository root, `python3 integration/core_interop.py` exercises the built C ABI against an independently installed `keepassxc-cli`. `integration/sftp_smoke.py` documents its disposable OpenSSH server arguments. Browser transport verification uses `dart --enable-asserts integration/browser_bridge_smoke.dart` after building the release browser host; use a temporary HOME so it cannot interfere with a running app.
+
+`python3 integration/sftp_managed_key.py /path/to/librw_pass_core.so` starts a temporary loopback-only OpenSSH server and verifies managed-key generation/reuse, public-key authorization, pinned-host rejection, encrypted upload/download and existing external-key compatibility. It requires OpenSSH tools and leaves personal SSH configuration and vaults untouched.
+
+## References and licensing
+
+The interface and integration requirements were informed by [KeePassXC](https://github.com/keepassxreboot/keepassxc), [KeePassium](https://github.com/keepassium/keepassium), and [KeePass2Android](https://github.com/PhilippC/keepass2android). RW Pass contains original application code rather than copied source from those projects. Rust dependencies retain their own licenses; public test fixtures include upstream attribution/license. Original project code is under [MIT](LICENSE).
+
+## Contributing
+
+Keep committed content limited to product code, documentation and synthetic test data. See [the contribution guide](CONTRIBUTING.md) for local notes and test evidence.

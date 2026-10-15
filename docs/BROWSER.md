@@ -1,0 +1,168 @@
+# Browser integration
+
+In **Settings → Browser**, enable the connection and choose
+**RW Pass**, **KeePassXC-Browser**, or **Both**. The choice is saved on this device.
+Both enables the two browser protocols against the same unlocked vault; it does
+not combine RW Pass with a simultaneously connected KeePassXC desktop database.
+The native host must be registered once on each desktop.
+
+## Official KeePassXC-Browser
+
+1. Install the official signed [Firefox extension](https://addons.mozilla.org/en-US/firefox/addon/keepassxc-browser/),
+   or the official extension linked from [KeePassXC's browser page](https://keepassxc.org/docs/KeePassXC_GettingStarted#_browser_integration).
+   You do not need to sign or temporarily load this extension.
+2. From this repository, run:
+
+   ```sh
+   python3 scripts/install-browser-host.py --protocol keepassxc
+   ```
+
+   Use `--protocol both --chrome-id YOUR_RW_PASS_EXTENSION_ID` if you also use the
+   unpacked RW Pass extension in Chromium. For both extensions in Firefox,
+   `--protocol both` is enough. Rust and Python 3 are required by this source-based
+   installer. It builds and installs the host for the current user only.
+3. Restart the browser, open RW Pass, select **KeePassXC-Browser** or **Both** in
+   Settings, and unlock the intended vault.
+4. Click the official extension's **Connect** button. Approve the connection in
+   RW Pass and give this browser a unique pairing name. The pairing is saved
+   inside the encrypted vault, so subsequent sessions can recognize it.
+5. Use the extension's ordinary fill, save/update and TOTP controls. RW Pass asks
+   you to approve the particular action. Fill approval lets you select matching
+   entries; only those entries are returned. The extension can fill their current
+   TOTP and request fresh codes. Saving previews the website, username, entry
+   title and destination group, while keeping the password concealed.
+
+The official extension owns its website UI, field detection, credential cache and
+settings such as automatic submission. Its own settings control those behaviors.
+RW Pass validates the requested website's exact scheme/host/port and the form
+submission origin. It does not broaden a match to subdomains or unrelated sites.
+Existing entries with no separately approved submission origin must submit to the
+same origin. Recycle-bin, template, expired and browser-hidden entries are excluded.
+Only current OTP codes leave the core; OTP seeds never go to the browser.
+
+### Existing KeePassXC installation
+
+The official extension always calls the fixed host name
+`org.keepassxc.keepassxc_browser`. A browser profile cannot use that name for two
+password-manager applications at once. Switching RW Pass's setting alone does not
+change the browser registration.
+
+The installer refuses to overwrite another KeePassXC host registration. To review
+and deliberately redirect it to RW Pass:
+
+```sh
+python3 scripts/install-browser-host.py --protocol keepassxc --takeover-keepassxc --dry-run
+python3 scripts/install-browser-host.py --protocol keepassxc --takeover-keepassxc
+```
+
+It records the original per-user registrations before replacement. To restore
+those registrations and reconnect the official extension to KeePassXC:
+
+```sh
+python3 scripts/install-browser-host.py --restore-keepassxc
+```
+
+Restart the browser after changing registrations. Restoration preserves subsequent
+changes made by another installer rather than overwriting them. No system-wide
+registration is modified. Existing KeePassXC database pairing metadata remains
+untouched; RW Pass requests its own explicit pairing.
+
+## RW Pass companion
+
+The included companion supports Chromium-based browsers and Firefox. It offers
+approved login filling; saving and TOTP are provided through the official
+extension described above.
+
+1. Select **RW Pass** or **Both** in the app's browser settings.
+2. Chromium/Chrome/Edge/Brave: open Extensions, enable developer mode, and load
+   `browser/extension` unpacked. Copy its extension ID, then run:
+
+   ```sh
+   python3 scripts/install-browser-host.py --chrome-id YOUR_EXTENSION_ID
+   ```
+
+3. Firefox: use `about:debugging` → This Firefox → Load Temporary Add-on and select
+   `browser/extension/manifest.json`. Run `python3 scripts/install-browser-host.py`.
+   Temporary add-ons last until Firefox restarts; permanently distributing this
+   custom extension would require Mozilla signing.
+4. On a login form, click **Fill login** in the RW Pass browser toolbar popup and
+   approve a matching entry in the unlocked app. Its shortcut is **Ctrl+Shift+Y**
+   (**Command+Shift+Y** on macOS), configurable in the browser.
+
+The popup may close while you approve; the background worker completes the fill
+in the original tab. This companion never submits a form and does not persist
+credentials in extension storage. It refuses ambiguous multiple-password-field
+forms, cross-origin form actions and cross-origin frames.
+
+## Tray and browser unlock
+
+Desktop windows close to the system tray by default. Change this in
+**Settings → General → Close window to system tray**. The tray
+menu provides **Show RW Pass**, **Lock** and **Quit**. Quit saves and locks the
+vault before exiting; a failed save/recovery keeps the app running. The existing
+background-lock setting also applies when the window is hidden or minimized.
+Without a usable tray host, closing minimizes the window instead of hiding it.
+
+When the vault is locked, clicking KeePassXC-Browser's field icon restores RW Pass
+and opens the last vault's unlock dialog. If that vault already has a saved
+biometric key, a visible authentication prompt starts immediately; choose
+**Use password** to cancel the scan and use the master password instead.
+Repeated requests do not stack dialogs or restart scanning. No browser request
+bypasses the master password or biometrics.
+Background availability checks never open the dialog or request focus. The RW Pass
+companion's explicit Fill action also raises a locked vault; request Fill again
+after unlocking. Approval dialogs for an unlocked vault also bring RW Pass forward.
+Window activation remains subject to the desktop compositor's focus policy.
+
+The app must already be running (a tray window counts), and browser integration
+must be enabled. Updating the app does not update a previously installed native
+host: rerun the installer for the selected protocol to install the new bridge.
+
+## Protocol and security boundaries
+
+The original host `wang.ruiz.rw_pass` continues to accept only an origin-bound
+`fill` request. A separate `keepassxc-wrapper` invokes the same portable Rust host
+with `--keepassxc`. Official traffic uses NaCl-compatible X25519 /
+XSalsa20-Poly1305 encrypted messages, per-client transport keys and strict nonce
+validation. Persistent pairing keys are checked against the currently unlocked
+KDBX vault on every authenticated action. Changing the vault invalidates pending
+requests; approvals are bounded, single-use and bound to an immutable request.
+Saving and pairing are acknowledged only after the encrypted vault has been saved.
+
+Supported official actions are `change-public-keys`, `get-databasehash`,
+`associate`, `test-associate`, `get-logins`, `set-login`, `get-totp`,
+`get-database-groups` and `create-new-group`. Protocol version **2.6.6** is a
+compatibility level, not the RW Pass application version. Passkeys, browser
+password generation, global auto-type, browser-driven vault creation/locking and
+other unsupported actions return an error. This is not a claim of complete
+KeePassXC feature parity. Only one unlocked RW Pass vault is served at a time.
+
+On Linux/macOS, the app and host communicate over a private per-user Unix socket
+inside a mode-0700 directory. On Windows, the connection uses loopback only and a
+fresh 256-bit bearer token in a current-user-only ACL-protected descriptor.
+Locking, disabling integration or changing the selected protocol cancels pending
+requests. A restricted listener remains available while locked so explicit unlock
+requests can restore the window; credential operations still return locked errors.
+The official host polls availability while idle and sends lock/unlock
+notifications so the extension clears its credential cache across vault and mode
+changes. Status probes receive prompt, nonce-correlated busy responses while approval is pending, so the extension does not time out behind the dialog. The request queue is bounded. A busy vault does not masquerade as a disconnected native host. Native
+manifests restrict which extensions can start each host.
+Processes already running as the same OS user are outside this isolation boundary.
+
+The installer covers per-user Firefox, Chrome/Chromium, Edge and Brave locations
+on Linux/macOS and the existing Windows registry locations. Windows ACL, registry
+and installed-browser runtime behavior still require validation on Windows.
+
+## Validation
+
+`integration/keepassxc_firefox_installed.py` is the disposable signed-Firefox
+integration driver. It installs the actual Mozilla-signed extension into a fresh
+profile, uses its ordinary runtime/content-script actions and routes them through
+the real native host, Flutter approval and Rust vault. It never changes a personal
+profile, vault or native-host registration. Protocol tests use the upstream
+extension's independent TweetNaCl implementation as an interoperability peer.
+See [QA.md](QA.md) for testing instructions and platform limits.
+
+References: [KeePassXC-Browser protocol](https://github.com/keepassxreboot/keepassxc-browser/blob/develop/keepassxc-protocol.md),
+[Chrome native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging),
+[Firefox native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging).
