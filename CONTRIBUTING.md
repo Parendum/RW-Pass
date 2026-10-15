@@ -21,3 +21,10 @@ binary assets and their metadata. Public bundle IDs, extension IDs and upstream
 license/author attributions are product metadata and must remain consistent.
 Record reproducible testing instructions and product limitations in `docs/QA.md`;
 keep machine-specific results and troubleshooting history in local notes.
+
+## License
+
+Original contributions are provided under the project's [MIT License](LICENSE),
+including code, documentation and artwork. Only contribute material you have the
+right to license this way. Preserve existing copyright and license notices when
+changing or adding third-party code or data; record its provenance and license.

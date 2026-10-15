@@ -1,8 +1,39 @@
-# RW Pass
+<p align="center">
+  <img src="assets/rw-pass.svg" alt="RW Pass Vault core logo" width="128" height="128">
+</p>
 
-A local-first KeePass password manager: a portable **Rust core** and an adaptive **Flutter app**, with native platform unlock and mobile autofill integrations. Vaults remain ordinary encrypted `.kdbx` files. There is no account, server subscription, telemetry, or proprietary vault format.
+<h1 align="center">RW Pass</h1>
 
-## What is implemented
+<p align="center">
+  <strong>Your vault. Your control.</strong><br>
+  A local-first KeePass password manager, powered by Rust and Flutter.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-007f78" alt="License: MIT"></a>
+  <a href="core/"><img src="https://img.shields.io/badge/Core-Rust-000000?logo=rust&amp;logoColor=white" alt="Core: Rust"></a>
+  <a href="app/"><img src="https://img.shields.io/badge/UI-Flutter-02569B?logo=flutter&amp;logoColor=white" alt="UI: Flutter"></a>
+  <a href="docs/CORE.md"><img src="https://img.shields.io/badge/Format-KDBX_3%2F4-007f78" alt="Format: KDBX 3 and 4"></a>
+  <a href="docs/QA.md"><img src="https://img.shields.io/badge/Status-In_development-d99a2b" alt="Status: In development"></a>
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#platforms">Platforms</a> ·
+  <a href="#run-and-build">Build</a> ·
+  <a href="#first-use">Getting started</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="#license">License</a>
+</p>
+
+---
+
+Keep your passwords in ordinary encrypted **`.kdbx` files**, with an adaptive
+**Flutter interface**, a portable **Rust core**, native device unlock and mobile
+autofill. Use local files or your own SFTP server, including while offline.
+**No account, subscription, telemetry or proprietary vault format.**
+
+## Features
 
 - KDBX 3/4 opening; KDBX 4.1 saving, including password + key file and key-file-only databases.
 - Vault creation, groups, entry editing/deletion, search, password generation, hidden passwords, clipboard clearing, inactivity/background locking and encrypted recovery copies.
@@ -14,7 +45,29 @@ A local-first KeePass password manager: a portable **Rust core** and an adaptive
 - Desktop browser integration with either the RW Pass companion or official KeePassXC-Browser (or both). The official extension supports approved filling, saving/updating logins and TOTP; website matching uses exact origins.
 - Separate Rust/Flutter projects, platform build scripts, interoperability tests and platform documentation.
 
-This is an initial implementation, not an independently audited password-manager release. The upstream KDBX writer is marked experimental; RW Pass additionally decrypts and compares every serialized vault before replacement and refuses unrecognized XML extensions. Keep backups when evaluating existing databases. See [core compatibility and security boundaries](docs/CORE.md).
+> [!IMPORTANT]
+> RW Pass is in development and has not undergone an independent security audit.
+> The upstream KDBX writer is marked experimental; RW Pass additionally decrypts
+> and compares every serialized vault before replacement and refuses unrecognized
+> XML extensions. Keep backups when evaluating existing databases.
+> See [compatibility and security boundaries](docs/CORE.md).
+
+## Platforms
+
+Shared features live in Rust and Flutter; native integrations follow each
+platform's storage and authentication model.
+
+| Platform | Device unlock and integration | Validation status |
+|---|---|---|
+| **Linux** | Opt-in fprintd + Secret Service, browser integration and system tray | Vault and fingerprint workflows exercised; desktop/compositor behavior needs release checks |
+| **macOS** | Keychain + Touch ID, browser integration and system tray | arm64 vault workflow exercised; physical Touch ID, tray runtime and Intel builds pending |
+| **iOS** | Keychain + Face ID / Touch ID, credential-provider extension | Simulator vault workflow exercised; physical-device biometrics and AutoFill pending |
+| **Android** | Biometric-gated Keystore and system AutofillService | Emulator vault and Autofill workflows exercised; physical-device and browser delivery checks pending |
+| **Windows** | Opt-in Windows Hello + DPAPI, browser integration and system tray | Implemented; native build and runtime validation pending |
+
+Linux and Windows convenience unlock require explicit consent to their weaker
+account-level protection. Platform signing, setup and acceptance requirements are
+in [Native integration](docs/NATIVE.md) and the [testing guide](docs/QA.md).
 
 ## Run and build
 
@@ -29,7 +82,7 @@ Install Flutter, Rust, CMake, Ninja, clang, GTK3 development packages and libsec
 ./scripts/launch-linux.sh
 ```
 
-Keep the entire `bundle/` directory together. `librw_pass_core.so`, the Flutter engine and assets are required. The optional fingerprint feature additionally needs an active Secret Service, libfprint/fprintd and an enrolled supported reader. Enable its weaker-protection switch before remembering a vault key. Enable **Allow weaker Linux fingerprint unlock** in Settings, then select the fingerprint-unlock checkbox when opening your vault with its password.
+Keep the entire `bundle/` directory together. `librw_pass_core.so`, the Flutter engine and assets are required. The optional fingerprint feature additionally needs an active Secret Service, libfprint/fprintd and an enrolled supported reader. Enable **Allow weaker Linux fingerprint unlock** in Settings, then select the fingerprint-unlock checkbox when opening your vault with its password.
 
 For an application-menu entry and the correct Wayland taskbar icon, run `./install-linux-desktop.py` inside the extracted Linux package (or `python3 scripts/install-linux-desktop.py` from the repository after building). See [the icon assets and regeneration guide](docs/BRANDING.md).
 
@@ -81,13 +134,16 @@ The desktop vault uses a compact KeePassXC-style layout: a collapsible group tre
 
 Drag a group between tree rows to reorder siblings, or onto another group to move it inside. A line marks an insertion; a highlighted row marks the new parent. Hover over a collapsed group to expand it. The database root stays fixed. Group and context menus offer **Sort A–Z / Sort Z–A**, which sort the selected group’s descendants recursively; with the tree focused, **Ctrl+Down / Ctrl+Up** do the same. Group order is saved in the KDBX file. Drag entry rows onto the center of a group to move them there; entries cannot be dropped between groups. Ctrl/Cmd-click toggles selection and Shift-click selects a range, so several entries can be moved together; Ctrl/Cmd+A selects all visible entries when the table is focused. Moves save automatically and keep the current group or search open.
 
+### Entry columns
+
+Right-click an entry-table heading to show or hide columns, or use **View → Columns…**. Drag headers to reorder them and their edges to resize. **Fit to window**, **Fit to contents** and **Reset to defaults** are available; visibility, order and widths persist across restarts. The clock marks entries with TOTP; double-click it to copy a fresh code (invalid settings open setup). Columns also include attachment indicators/names, creation/modification/expiry dates, entry content size, password strength, saved background-color swatches, masked passwords, group and group path. Dates use local time; size counts entry content, not encrypted file size. Strength uses the existing Rust estimator only while enabled. Existing saved layouts stay intact; reset adopts the new defaults with attachment/TOTP indicators and Modified visible. These are display options: attachment management and editing expiration dates or entry colors are not added.
+
 ## Password generator
 
 Open the dice button in the desktop toolbar or **Generate strong password** while editing an entry. The generator follows KeePassXC’s compact layout: a password preview with show/hide, regenerate and copy controls, a strength estimate, and separate **Password** and **Passphrase** tabs.
 
 Use the length slider or type an exact length. **Advanced** exposes individual symbol groups, additional/excluded characters, similar-character filtering, a character-from-every-group rule and a hexadecimal preset. Passphrases use the offline EFF large wordlist with configurable word count, separator and capitalization. Options are remembered between visits; generated passwords are not saved in preferences. In an entry, choose **Use password** to apply the result or **Close** to retain the original field. Copying uses the normal 30-second clipboard clearing.
 
-Right-click an entry-table heading to show or hide columns, or use **View → Columns…**. Drag headers to reorder them and their edges to resize. **Fit to window**, **Fit to contents** and **Reset to defaults** are available; visibility, order and widths persist across restarts. The clock marks entries with TOTP; double-click it to copy a fresh code (invalid settings open setup). Columns also include attachment indicators/names, creation/modification/expiry dates, entry content size, password strength, saved background-color swatches, masked passwords, group and group path. Dates use local time; size counts entry content, not encrypted file size. Strength uses the existing Rust estimator only while enabled. Existing saved layouts stay intact; reset adopts the new defaults with attachment/TOTP indicators and Modified visible. These are display options: attachment management and editing expiration dates or entry colors are not added.
 
 ## One-time passwords
 
@@ -127,10 +183,53 @@ From the repository root, `python3 integration/core_interop.py` exercises the bu
 
 `python3 integration/sftp_managed_key.py /path/to/librw_pass_core.so` starts a temporary loopback-only OpenSSH server and verifies managed-key generation/reuse, public-key authorization, pinned-host rejection, encrypted upload/download and existing external-key compatibility. It requires OpenSSH tools and leaves personal SSH configuration and vaults untouched.
 
-## References and licensing
+## Documentation
 
-The interface and integration requirements were informed by [KeePassXC](https://github.com/keepassxreboot/keepassxc), [KeePassium](https://github.com/keepassium/keepassium), and [KeePass2Android](https://github.com/PhilippC/keepass2android). RW Pass contains original application code rather than copied source from those projects. Rust dependencies retain their own licenses; public test fixtures include upstream attribution/license. Original project code is under [MIT](LICENSE).
+| Guide | What's inside |
+|---|---|
+| [Architecture](docs/ARCHITECTURE.md) | Rust/Flutter boundary, native channels and data ownership |
+| [Core and sync](docs/CORE.md) | KeePass compatibility, cryptography, SFTP safe saves and backup rotation |
+| [Native integration](docs/NATIVE.md) | Device unlock, mobile autofill, signing and platform setup |
+| [Browser setup](docs/BROWSER.md) | RW Pass and official KeePassXC-Browser installation and permissions |
+| [Testing](docs/QA.md) | Automated checks, integration tests and validation limits |
+| [Windows](docs/WINDOWS.md) | Hello/DPAPI protection boundary and required acceptance checks |
+| [Branding](docs/BRANDING.md) | Logo masters, icon generation and desktop registration |
+| [Upstream references](references/README.md) | Source references and implementation notes |
 
 ## Contributing
 
-Keep committed content limited to product code, documentation and synthetic test data. See [the contribution guide](CONTRIBUTING.md) for local notes and test evidence.
+Bug reports, improvements and documentation contributions are welcome. Use
+[Issues](https://github.com/iruizr7/RW-Pass/issues) for reproducible bugs and feature
+requests, and [pull requests](https://github.com/iruizr7/RW-Pass/pulls) for changes.
+Include the platform, app revision and steps to reproduce using disposable data.
+
+Keep committed content limited to product code, documentation and synthetic test
+data. Never attach a real vault, credentials or screenshots of personal entries.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before contributing; private environment
+notes belong in the ignored `.local-notes/` directory.
+
+## Acknowledgments
+
+The desktop experience is informed by [KeePassXC](https://github.com/keepassxreboot/keepassxc),
+and mobile behavior by [KeePassium](https://github.com/keepassium/keepassium) and
+[KeePass2Android](https://github.com/PhilippC/keepass2android). RW Pass's application
+and UI implementations are independent; these projects do not endorse RW Pass.
+See the [reference notes](references/README.md) for the source behavior studied.
+
+## License
+
+**RW Pass's original code, documentation and artwork are licensed under the
+[MIT License](LICENSE)** — copyright © 2026 RW Pass contributors, except where
+otherwise noted. Both Rust packages declare `MIT` in their package metadata.
+
+Third-party components retain their own licenses and attribution:
+
+| Component | License and notices |
+|---|---|
+| Vendored `keepass` library | [MIT](core/vendor/keepass/LICENSE), with [RW Pass patch notes](core/vendor/keepass/RW_PASS_PATCH.md) |
+| Vendored `zxcvbn-c` estimator and dictionaries | MIT: [Tony Evans](core/vendor/zxcvbn/LICENSE-Tony-Evans.txt), [Dropbox / Dan Wheeler](core/vendor/zxcvbn/LICENSE-Dropbox.txt); [provenance](core/vendor/zxcvbn/README.md) |
+| EFF long passphrase wordlist | CC BY 4.0; [attribution and provenance](core/data/README.md) |
+| Public KeePass test fixtures | [MIT upstream notice](core/tests/fixtures/UPSTREAM-LICENSE); [fixture documentation](core/tests/fixtures/README.md) |
+
+Other dependencies retain their respective upstream licenses. The application’s
+MIT license does not replace those terms.

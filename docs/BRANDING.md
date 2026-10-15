@@ -24,3 +24,6 @@ match: `wang.ruiz.rw_pass`. After building, run
 the current user, or run `./install-linux-desktop.py` inside the extracted Linux
 package. This adds the application menu entry and theme icons without root.
 Quit RW Pass from its tray menu and reopen it to load updated application assets.
+
+The original RW Pass logo artwork and generated icon assets are covered by the
+repository's [MIT License](../LICENSE).
