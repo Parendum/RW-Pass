@@ -42,7 +42,7 @@ autofill. Use local files or your own SFTP server, including while offline.
 - Portable Rust SFTP with password, private-key-file or built-in SSH-key authentication, explicit SHA256 host-key acceptance, encrypted offline cache, atomic uploads, retained encrypted backups and divergence detection.
 - Apple Keychain biometric unlock, Android biometric-bound Keystore unlock, and opt-in Linux fprintd + Secret Service convenience unlock.
 - A real iOS credential-provider extension and Android AutofillService. Both require authentication before releasing explicitly published credentials.
-- Desktop browser integration with either the RW Pass companion or official KeePassXC-Browser (or both). The official extension supports approved filling, saving/updating logins and TOTP; website matching uses exact origins.
+- Desktop browser integration with either the RW Pass companion or official KeePassXC-Browser (or both). A paired official extension receives matching logins for its own dropdown while the vault is unlocked, using registered-site matching. Saving/updating and fresh standalone TOTP requests require approval; the companion retains approved exact-origin filling.
 - Separate Rust/Flutter projects, platform build scripts, interoperability tests and platform documentation.
 
 > [!IMPORTANT]
@@ -60,7 +60,7 @@ platform's storage and authentication model.
 | Platform | Device unlock and integration | Validation status |
 |---|---|---|
 | **Linux** | Opt-in fprintd + Secret Service, browser integration and system tray | Vault and fingerprint workflows exercised; desktop/compositor behavior needs release checks |
-| **macOS** | Keychain + Touch ID, browser integration and system tray | arm64 vault workflow exercised; physical Touch ID, tray runtime and Intel builds pending |
+| **macOS** | Keychain + Touch ID, browser integration and system tray | Validate signed Keychain, Touch ID, tray behavior and Intel builds for each release |
 | **iOS** | Keychain + Face ID / Touch ID, credential-provider extension | Simulator vault workflow exercised; physical-device biometrics and AutoFill pending |
 | **Android** | Biometric-gated Keystore and system AutofillService | Emulator vault and Autofill workflows exercised; physical-device and browser delivery checks pending |
 | **Windows** | Opt-in Windows Hello + DPAPI, browser integration and system tray | Implemented; native build and runtime validation pending |
@@ -92,12 +92,45 @@ Use `launch-rw-pass` in the packaged Linux folder. It prefers native Wayland on 
 
 On a Mac with Flutter, Rust, CocoaPods and Xcode:
 
+Before the first macOS build, configure your own development team in the ignored
+`.local-notes/apple-signing.xcconfig` file using
+`RW_PASS_DEVELOPMENT_TEAM = YOUR_TEAM_ID`. Open `app/macos/Runner.xcworkspace`
+in Xcode, sign in with your own developer account, and refresh automatic signing
+and the Keychain Sharing provisioning profile for Runner if needed. Keep account,
+team and profile details in local notes. Protected macOS Keychain access requires
+a valid development signature and matching entitlements; an ad-hoc signature is
+insufficient. See [native signing setup](docs/NATIVE.md).
+
+```sh
+# From the repository root: build and open a local debug app
+./scripts/build-macos.sh --debug
+open app/build/macos/Build/Products/Debug/rw_pass.app
+```
+
+For iterative development, run from the app directory:
+
+```sh
+cd app
+flutter run -d macos
+```
+
+Press `r` for Flutter hot reload and `q` to stop the development session. The Xcode project builds and bundles the Rust core automatically; rebuild after Rust changes. The committed lockfile requires a Flutter SDK that includes Dart 3.11 or later; use an Xcode version supported by that SDK. The project uses `ARCHS_STANDARD` to select supported app architectures and avoid requesting an unsupported `arm64e` Flutter framework.
+
+Release and iOS simulator builds:
+
 ```sh
 ./scripts/build-macos.sh --release
 ./scripts/build-ios.sh --simulator --debug
 ```
 
 The checked-in Xcode projects build and link the Rust core automatically. macOS minimum is 12; iOS minimum is 15. The iOS project includes a separately embedded `CredentialProvider.appex`. Physical-device deployment and shared-Keychain autofill need matching developer-team provisioning for the app and extension. See [native setup and limitations](docs/NATIVE.md).
+
+For a first manual macOS smoke test:
+
+1. Create a disposable vault, add an entry, save, lock and reopen it with the master password; confirm the entry persisted.
+2. Enable close-to-tray in **Settings → General**, close the window and reopen it through the menu bar icon.
+3. Test opt-in Touch ID unlock on the physical Mac; this still requires manual verification.
+4. Then follow [browser setup](docs/BROWSER.md) and test SFTP with a disposable vault and remote path.
 
 For an SFTP server on your home or office network, allow RW Pass local-network access when Apple asks. If previously denied, enable it in the system's Privacy & Security settings before retrying the connection.
 
@@ -120,7 +153,7 @@ On Windows with Flutter's Visual Studio desktop prerequisites and Rust MSVC, run
 4. Choose an SFTP authentication method: **Password**, **Private key file** (with an optional passphrase), or **RW Pass public/private key**. The built-in option creates an Ed25519 key in this device's private application storage. Click **Copy public key** and add that line to the server account's `~/.ssh/authorized_keys`. RW Pass reuses the key for later connections; only its public half is displayed or copied. Set up each device's public key on the server separately.
 5. SSH passwords and supplied-key passphrases stay in memory for the current unlocked session and are cleared at lock. Re-enter them when needed. The built-in private key persists in application storage, protected by the app sandbox or your desktop account's file permissions. Offline reads and edits use the normal local encrypted vault. A conflict preserves both copies and asks you to resolve it; entries are not silently merged.
 6. For biometric unlock, opt in while entering the master password. Mobile autofill is a separate opt-in in **Settings → Autofill**: publish the unlocked vault, then select RW Pass as the system autofill provider. The protected snapshot stays available after the app locks; refresh it after edits and clear it when disabling autofill.
-7. Follow [browser installation](docs/BROWSER.md) to load the browser extension and register its native host. Enable integration in **Settings → Browser** on desktop, choose RW Pass, KeePassXC-Browser or Both, unlock, and approve the requested action.
+7. Follow [browser installation](docs/BROWSER.md) to load the browser extension and register its native host. Enable integration in **Settings → Browser** on desktop, choose RW Pass, KeePassXC-Browser or Both, and unlock. Pair the official extension once, then choose matching logins in the browser; the companion asks you to approve each fill in the app. Manage saved pairing names under **Connected browsers**.
 
 Changes are saved to the local encrypted file immediately. For its linked SFTP connection, **Sync after unlocking** checks the server after password or fingerprint unlock, and **Sync after saving changes** sends saved edits (including browser changes). Both are enabled by default in **Settings → Sync**. A short delay combines nearby saves; newer remote copies are downloaded when safe, and conflicting copies are kept without overwriting either. Offline or unsuccessful sync leaves the local vault usable and displays a notice with retry and settings actions. There is no periodic polling: retry manually, unlock again, or save another edit to trigger another check. Before replacing an existing server database, RW Pass retains its previous encrypted version as `<remote>.rwpass-backup-<uuid>.kdbx`. **Settings → Sync → Backups to keep** defaults to **10** (set **0** to keep all). Older server backups are removed only after a replacement upload has been verified successfully; changing the setting alone, unchanged checks, downloads and failed/unconfirmed uploads do not trigger cleanup. Cleanup failures keep the upload successful and show a notice. Local recovery backups are unaffected.
 

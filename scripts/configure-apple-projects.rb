@@ -10,8 +10,43 @@ root=File.expand_path('..',__dir__)
     ref=group.files.find {|f|f.path==file} || group.new_file(file)
     runner.add_file_references([ref]) unless runner.source_build_phase.files_references.include?(ref)
   end
-  project.build_configurations.each {|c|c.build_settings['MACOSX_DEPLOYMENT_TARGET']='12.0';c.build_settings['ARCHS']='$(NATIVE_ARCH_ACTUAL)'} if platform=='macos'
-  project.targets.each {|t|t.build_configurations.each {|c|c.build_settings['MACOSX_DEPLOYMENT_TARGET']='12.0';c.build_settings['ARCHS']='$(NATIVE_ARCH_ACTUAL)'}} if platform=='macos'
+  project.build_configurations.each {|c|c.build_settings['MACOSX_DEPLOYMENT_TARGET']='12.0';c.build_settings['ARCHS']='$(ARCHS_STANDARD)'} if platform=='macos'
+  project.targets.each {|t|t.build_configurations.each {|c|c.build_settings['MACOSX_DEPLOYMENT_TARGET']='12.0';c.build_settings['ARCHS']='$(ARCHS_STANDARD)'}} if platform=='macos'
+  if platform=='macos'
+    # Data Protection Keychain access requires a genuine developer signature/profile.
+    project.build_configurations.each {|c|c.build_settings.delete('CODE_SIGN_IDENTITY') if c.build_settings['CODE_SIGN_IDENTITY']=='-'}
+    attributes=project.root_object.attributes['TargetAttributes'] ||= {}
+    project.targets.select {|t|['Runner','RunnerTests'].include?(t.name)}.each do |target|
+      target.build_configurations.each do |config|
+        config.build_settings.merge!({'CODE_SIGN_STYLE'=>'Automatic','CODE_SIGN_IDENTITY'=>'Apple Development','DEVELOPMENT_TEAM'=>'$(RW_PASS_DEVELOPMENT_TEAM)','PROVISIONING_PROFILE_SPECIFIER'=>''})
+        config.build_settings.delete('PROVISIONING_PROFILE')
+        config.build_settings['CODE_SIGN_ENTITLEMENTS']=config.name=='Release' ? 'Runner/Release.entitlements' : 'Runner/DebugProfile.entitlements' if target==runner
+      end
+      target_attributes=attributes[target.uuid] ||= {}
+      target_attributes.delete('DevelopmentTeam')
+      target_attributes['ProvisioningStyle']='Automatic'
+    end
+    # Keep workstation-specific team selection outside the tracked project.
+    %w[Debug Release].each do |name|
+      path="#{root}/app/macos/Runner/Configs/#{name}.xcconfig"
+      contents=File.read(path)
+      local_include='#include? "../../../../.local-notes/apple-signing.xcconfig"'
+      File.write(path,"#{contents.chomp}\n#{local_include}\n") unless contents.lines.any? {|line|line.strip==local_include}
+    end
+    capabilities=attributes[runner.uuid]['SystemCapabilities'] ||= {}
+    capabilities['com.apple.Keychain']={'enabled'=>1}
+    capabilities['com.apple.Sandbox']={'enabled'=>0}
+    %w[DebugProfile Release].each do |name|
+      path="#{root}/app/macos/Runner/#{name}.entitlements"
+      entitlements=Xcodeproj::Plist.read_from_path(path)
+      groups=['$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)']
+      if entitlements['keychain-access-groups']!=groups || entitlements['com.apple.security.app-sandbox']!=false
+        entitlements['keychain-access-groups']=groups
+        entitlements['com.apple.security.app-sandbox']=false
+        Xcodeproj::Plist.write_to_path(entitlements,path)
+      end
+    end
+  end
   runner.build_configurations.each do |config|
     config.build_settings['ENABLE_USER_SCRIPT_SANDBOXING']='NO'
     if platform=='ios'

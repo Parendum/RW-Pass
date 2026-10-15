@@ -1,5 +1,6 @@
 //! RW Pass core. The only exported ABI is synchronous JSON request/response.
 mod browser;
+mod browser_connections;
 mod error;
 mod otp;
 mod password;
@@ -120,6 +121,8 @@ fn dispatch(request: &Value) -> Result<Value> {
     }
     match op {
         "list" => (),
+        "browser_connections" => return Ok(browser_connections::list(v)),
+        "browser_connection_remove" => browser_connections::remove(v, required(request, "id")?)?,
         "entry_strength" => return v.entry_strength(request),
         "save" => v.save()?,
         "save_as" => v.save_as(std::path::Path::new(required(request, "path")?))?,

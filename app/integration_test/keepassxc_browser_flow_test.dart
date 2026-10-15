@@ -13,7 +13,7 @@ import 'package:rw_pass/vault_controller.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
-    'Signed official Firefox extension fills, saves and supplies TOTP',
+    'Signed official Firefox dropdown selects two logins, saves and supplies TOTP',
     (tester) async {
       final python = Platform.environment['RW_PASS_E2E_PYTHON'];
       final driverPath = Platform.environment['RW_PASS_E2E_DRIVER'];
@@ -44,10 +44,12 @@ void main() {
       }
 
       String? entryId;
+      List<String> matchingUuids = const [];
       void command(String value) => driver.stdin.writeln(
         jsonEncode({
           'command': value,
           if (entryId != null) 'entry_uuid': entryId.replaceAll('-', ''),
+          if (matchingUuids.isNotEmpty) 'matching_uuids': matchingUuids,
         }),
       );
       addTearDown(() async {
@@ -81,7 +83,7 @@ void main() {
       expect(
         await controller.mutate('upsert_entry', {
           'entry': {
-            'title': 'Browser integration login',
+            'title': 'A Browser integration login',
             'username': 'e2e-user@example.test',
             'password': 'disposable-E2E-secret-43!',
             'url': '$origin/login',
@@ -99,6 +101,22 @@ void main() {
         }),
         isTrue,
       );
+      expect(
+        await controller.mutate('upsert_entry', {
+          'entry': {
+            'title': 'Z Browser integration login',
+            'username': 'second-user@example.test',
+            'password': 'disposable-second-E2E-secret-72!',
+            'url': '$origin/second-login',
+          },
+        }),
+        isTrue,
+        reason: controller.error,
+      );
+      expect(controller.vault!.entries, hasLength(2));
+      matchingUuids = controller.vault!.entries
+          .map((entry) => entry.id.replaceAll('-', ''))
+          .toList();
       controller.browserEnabled = true;
       controller.browserExtension = BrowserExtension.both;
       await controller.saveSettings();
@@ -112,7 +130,7 @@ void main() {
       ) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      Future<Map<String, dynamic>> nextResultWithFillDenial() async {
+      Future<Map<String, dynamic>> nextResultWithoutFillApproval() async {
         final response = events.moveNext().timeout(const Duration(seconds: 90));
         var finished = false;
         unawaited(
@@ -125,22 +143,15 @@ void main() {
             },
           ),
         );
-        // The official extension may refresh logins on database-unlocked even
-        // with automatic filling disabled. Decline that separate approval while
-        // checking association recovery; do not leave its request blocking IPC.
+        // Paired official lookups must populate the browser's own chooser.
+        // Pump native events, but reject any obsolete in-app fill approval.
         for (var i = 0; i < 400 && !finished; i++) {
           await tester.pump(const Duration(milliseconds: 100));
-          final backgroundFill = find.byKey(
-            const ValueKey('official-browser-approval-fill'),
+          expect(
+            find.byKey(const ValueKey('official-browser-approval-fill')),
+            findsNothing,
+            reason: 'Official login selection belongs to the browser dropdown',
           );
-          if (backgroundFill.evaluate().isNotEmpty) {
-            await tester.pumpAndSettle();
-            await tester.tap(
-              find.byKey(const ValueKey('official-browser-deny')),
-            );
-            await tester.pumpAndSettle();
-            debugPrint('Declined automatic/retried browser fill request');
-          }
         }
         expect(await response, isTrue, reason: errors.join());
         final result = jsonDecode(events.current) as Map<String, dynamic>;
@@ -162,9 +173,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         command('responded');
-        final result = deny
-            ? await nextResultWithFillDenial()
-            : await next('result');
+        final result = await nextResultWithoutFillApproval();
         expect(result['passed'], isTrue);
         debugPrint(
           'PASS actual signed Firefox $mode ${deny ? 'denied' : 'approved'}',
@@ -206,7 +215,14 @@ void main() {
       await approve('create_group');
       command('groups');
       expect((await next('result'))['passed'], isTrue);
-      await approve('fill');
+      // Finish on the OTP-bearing login so the extension's normal TOTP action
+      // requests a fresh code for that selected account.
+      for (final selection in ['fill_second', 'fill_first']) {
+        command(selection);
+        await next('requested');
+        expect((await nextResultWithoutFillApproval())['passed'], isTrue);
+        debugPrint('PASS actual signed Firefox dropdown $selection');
+      }
       await approve('totp');
       await controller.lock();
       await tester.pumpAndSettle();
@@ -231,7 +247,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       command('reconnect');
-      expect((await nextResultWithFillDenial())['passed'], isTrue);
+      expect((await nextResultWithoutFillApproval())['passed'], isTrue);
       await approve('save');
       expect(
         controller.vault!.entries
@@ -256,7 +272,11 @@ void main() {
       expect(updated.password, 'Updated-test-password-59!');
       expect(updated.notes, 'Retain this note');
       expect(updated.hasOtp, isTrue);
-      await approve('deny', deny: true);
+      await approve('deny_save', deny: true);
+      expect(
+        controller.vault!.entries.any((entry) => entry.username == 'denied-user'),
+        isFalse,
+      );
       await controller.lock();
       await tester.pumpAndSettle();
       command('locked');
@@ -274,7 +294,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       command('reconnect');
-      expect((await nextResultWithFillDenial())['passed'], isTrue);
+      expect((await nextResultWithoutFillApproval())['passed'], isTrue);
       expect(
         controller.vault!.entries.firstWhere((e) => e.id == entryId).password,
         'Updated-test-password-59!',

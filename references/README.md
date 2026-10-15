@@ -2,7 +2,7 @@
 
 Reference directories are independent Git checkouts, ignored by the RW Pass repository. Their source and assets retain their upstream licenses. The MIT-licensed zxcvbn estimator is now separately vendored as documented below; the reference checkouts themselves are not bundled into the app. KeePass2Android is the Android interface and SFTP reference.
 
-| Directory | Upstream | Initial checked-out commit |
+| Directory | Upstream | Reference commit |
 |---|---|---|
 | `keepassxc/` | [keepassxc](https://github.com/keepassxreboot/keepassxc) | `9e0f57a4a4c6c629fa6d0a593acb7d089b1d95cd` |
 | `keepassium/` | [keepassium](https://github.com/keepassium/keepassium) | `e651df4f89b0b8550371566ca9aa55a964d2904e` |
@@ -28,7 +28,7 @@ The RW Pass implementation was written in Rust and Flutter after inspecting thes
 
 RW Pass implements within-vault group moves and recursive sorting, preserving the saved KDBX child order. Copy-drag and cross-database drag-and-drop are outside this change. Insertion uses the destination child list before removing the source, avoiding off-by-one changes when dragging downwards. The database root cannot be moved; the synthetic “All entries” filter is not a drop target.
 
-KeePassium and KeePass2Android are available locally for subsequent mobile interface, autofill and sync investigations.
+KeePassium and KeePass2Android provide references for mobile interface, autofill and sync behavior.
 
 ## KeePass2Android SFTP authentication
 
@@ -99,10 +99,56 @@ and `NativeMessageInstaller.cpp`. The upstream reference checkout is ignored and
 is not bundled. Its TweetNaCl implementation is used only as an independent test
 peer. Production cryptography uses the Rust `crypto_box` SalsaBox implementation.
 
-RW Pass supports vault pairing/testing, database identity, approved login lookup,
+RW Pass supports vault pairing/testing, database identity, authenticated login lookup,
 approved login creation/update, current TOTP retrieval and the group chooser/new
 group actions used by saving. Wire compatibility is advertised as protocol level
 2.6.6 to enable modern TOTP requests without advertising unsupported passkeys or
 the extension's password-generator integration. Pairings live in RW Pass's own
 encrypted KDBX custom metadata namespace; existing KeePassXC pairings are preserved
 but do not silently authorize a new RW Pass connection.
+
+### Website matching behavior
+
+The website-matching comparison uses KeePassXC commit
+`b5523be1a1b1b412eb04b34c7bf515eca1ebe08c` and KeePassXC-Browser commit
+`c0c42f557a27c4b05c3928820659c65987583a04`. Relevant locations are `BrowserService::handleURL`,
+`shouldIncludeEntry`, `sortPriority`, `Config.cpp`, `Entry::getAdditionalUrls`,
+`EntryAttributes::AdditionalUrlAttribute`, and `src/gui/UrlTools.cpp` in the
+KeePassXC checkout, plus the extension's content URL/form-action handling.
+
+Upstream normally requires scheme matching and matches a stored host against
+itself or a child host after checking their public-suffix-aware base domains.
+Paths affect ranking rather than ordinary candidate inclusion; best-match-only
+is off by default. Scheme-less stored URLs infer HTTPS. Additional URL fields use
+the `KP2A_URL` prefix. This does not universally match sibling subdomains such as
+`account.example.org` and `login.example.org`.
+
+RW Pass's official protocol offers same-registered-domain sibling candidates
+for a paired extension while unlocked, with identical scheme/effective port and
+unchanged exact form-submission checks. The separately licensed Rust `psl`
+2.1.241 crate embeds the offline ICANN and PRIVATE suffix rules; no network lookup
+is performed for matching. IPs and unregistrable/unknown domains require exact
+hosts, and separate hosted tenants remain isolated. Literal additional URLs are
+supported; wildcard/reference expansion and the upstream ranking system are
+outside this change. No GPL source or assets were copied into RW Pass.
+
+### Official login dropdown behavior
+
+The extension's `background/keepass.js::retrieveCredentials` authenticates the
+association and sends `get-logins`. `content/keepassxc-browser.js` stores the
+returned entries, then `prepareCredentials`/`initLoginPopup` builds both popup
+and inline username lists. `content/fill.js::fillFromCombination` shows the
+inline chooser when multiple credentials exist and autocomplete is enabled.
+`content/autocomplete.js` and `credential-autocomplete.js` select the account
+through trusted pointer/keyboard events and fill it by UUID. The Linux integration scenario uses the signed extension's own list and trusted
+Marionette arrow/Enter input to select two disposable accounts. It does not
+synthesize a chooser or bypass the extension's selection handler. Installed-
+browser acceptance is separate from protocol and widget checks; see [QA.md](../docs/QA.md).
+
+KeePassXC `BrowserService::findEntries` distinguishes allowed, denied and unknown
+site access, prompting for unknown access unless `alwaysAllowAccess` applies.
+RW Pass's chosen policy instead authorizes eligible matching lookups through the
+explicit paired browser connection while the vault is unlocked. It returns the
+matching passwords and current OTP values to that extension for its own chooser;
+pairing, saving/updating, group creation and standalone fresh TOTP remain approved
+actions. The RW Pass companion's exact-origin fill approval is unchanged.

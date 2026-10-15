@@ -35,9 +35,6 @@ class _BrowserApprovalDialogState extends State<BrowserApprovalDialog> {
       widget.approval.groups.any((group) => group.id == metadata['group_id'])
       ? metadata['group_id'] as String
       : rootGroupId;
-  late String? selectedEntryId =
-      ((metadata['entries'] as List? ?? []).whereType<Map>().firstOrNull?['id'])
-          ?.toString();
   Map<String, dynamic> get metadata => widget.approval.data;
   String get kind => metadata['kind'] as String;
   bool get updating => metadata['update'] == true;
@@ -106,7 +103,6 @@ class _BrowserApprovalDialogState extends State<BrowserApprovalDialog> {
     final origin = metadata['origin']?.toString();
     final heading = switch (kind) {
       'associate' => 'Connect KeePassXC-Browser?',
-      'fill' => 'Allow browser autofill?',
       'save' => updating ? 'Update browser login?' : 'Save browser login?',
       'totp' => 'Share one-time code?',
       'create_group' => 'Create browser group?',
@@ -117,7 +113,6 @@ class _BrowserApprovalDialogState extends State<BrowserApprovalDialog> {
       'save' => updating ? 'Update login' : 'Save login',
       'totp' => 'Share code',
       'create_group' => 'Create group',
-      'fill' => 'Fill login',
       _ => 'Allow',
     };
     return AlertDialog(
@@ -158,7 +153,7 @@ class _BrowserApprovalDialogState extends State<BrowserApprovalDialog> {
                   const SizedBox(height: 16),
                   if (kind == 'associate') ...[
                     const Text(
-                      'Connect this extension to your vault. Sharing logins, saving changes and sending one-time codes will still ask for your approval.',
+                      'While your vault is unlocked, this paired extension can retrieve matching logins and their current one-time codes. Choose the login in your browser. Saving changes and requesting a fresh one-time code separately still ask for approval in RW Pass.',
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
@@ -167,35 +162,14 @@ class _BrowserApprovalDialogState extends State<BrowserApprovalDialog> {
                       maxLength: 80,
                       decoration: const InputDecoration(
                         labelText: 'Connection name',
+                        helperText:
+                            'Choose a unique name, such as Firefox — Work. Manage saved names in Settings → Browser → Connected browsers.',
+                        helperMaxLines: 3,
                       ),
                       validator: (value) => value?.trim().isEmpty != false
                           ? 'Enter a connection name.'
                           : null,
                     ),
-                  ],
-                  if (kind == 'fill') ...[
-                    const Text(
-                      'Choose the login to share with this website. Its password and current one-time code, if configured, will be shared.',
-                    ),
-                    const SizedBox(height: 8),
-                    if (entries.isEmpty)
-                      const Text('No saved logins match this website.'),
-                    for (final entry in entries)
-                      RadioListTile<String>(
-                        key: ValueKey('browser-entry-${entry['id']}'),
-                        value: entry['id'].toString(),
-                        groupValue: selectedEntryId,
-                        secondary: entry['has_totp'] == true
-                            ? const Tooltip(
-                                message: 'One-time code included',
-                                child: Icon(Icons.timer_outlined),
-                              )
-                            : null,
-                        title: Text(entry['title']?.toString() ?? 'Login'),
-                        subtitle: Text(entry['username']?.toString() ?? ''),
-                        onChanged: (value) =>
-                            setState(() => selectedEntryId = value),
-                      ),
                   ],
                   if (kind == 'save') ...[
                     if (updating && entries.isNotEmpty)
@@ -290,24 +264,21 @@ class _BrowserApprovalDialogState extends State<BrowserApprovalDialog> {
           onPressed: () => _finish({'approved': false}),
           child: const Text('Deny'),
         ),
-        if (kind != 'fill' || entries.isNotEmpty)
-          FilledButton(
-            key: const ValueKey('official-browser-approve'),
-            onPressed: () {
-              if (!form.currentState!.validate()) return;
-              _finish({
-                'approved': true,
-                if (kind == 'fill' && selectedEntryId != null)
-                  'entry_ids': [selectedEntryId],
-                if (kind == 'associate') 'name': name.text.trim(),
-                if (kind == 'save' && !updating) ...{
-                  'title': title.text.trim(),
-                  'group_id': groupId,
-                },
-              });
-            },
-            child: Text(button),
-          ),
+        FilledButton(
+          key: const ValueKey('official-browser-approve'),
+          onPressed: () {
+            if (!form.currentState!.validate()) return;
+            _finish({
+              'approved': true,
+              if (kind == 'associate') 'name': name.text.trim(),
+              if (kind == 'save' && !updating) ...{
+                'title': title.text.trim(),
+                'group_id': groupId,
+              },
+            });
+          },
+          child: Text(button),
+        ),
       ],
     );
   }

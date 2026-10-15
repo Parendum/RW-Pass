@@ -98,7 +98,10 @@ fn json_crud_save_wrong_password_keyfile_conflicts_and_ffi() {
     let recovered = dir.path().join("recovered.kdbx");
     let recovery = ok(json!({"op":"save_as","path":recovered}));
     assert_eq!(recovery["dirty"], false);
-    assert_eq!(recovery["path"], recovered.to_str().unwrap());
+    assert_eq!(
+        recovery["path"],
+        recovered.canonicalize().unwrap().to_str().unwrap()
+    );
     assert_eq!(fs::read(&path).unwrap(), external);
     assert_eq!(invoke(json!({"op":"save_as","path":path}))["ok"], false);
     ok(json!({"op":"lock"}));

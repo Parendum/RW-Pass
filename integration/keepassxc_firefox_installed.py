@@ -3,7 +3,7 @@
 
 No extension, crypto, native messaging, approval UI or vault operation is mocked.
 The driver calls the installed extension's normal runtime/content-script actions.
-Requires Firefox, Xvnc, Flutter and Python; downloads the Mozilla-signed XPI and
+Linux only: requires Firefox, Xvnc, Flutter and Python; downloads the Mozilla-signed XPI and
 installs marionette_driver only in a temporary virtual environment. Never uses a
 personal Firefox profile, HOME, native-host manifest or vault.
 """
@@ -51,8 +51,12 @@ def emit(**event):
 
 
 def driver():
+    if sys.platform != 'linux':
+        raise RuntimeError('Official Firefox E2E requires isolated Linux native-host discovery; macOS is not supported')
     from marionette_driver.marionette import Marionette
     from marionette_driver.addons import Addons
+    from marionette_driver.by import By
+    from marionette_driver.keys import Keys
     home = Path.home()
     if not home.name.startswith('rw-pass-browser-e2e-'):
         raise RuntimeError('Refusing to use a non-disposable HOME')
@@ -80,6 +84,7 @@ def driver():
         uuids = json.loads(m.execute_script('return Services.prefs.getStringPref("extensions.webextensions.uuids")'))
         m.set_context('content')
         m.navigate(f'moz-extension://{uuids[EXTENSION]}/options/options.html')
+        options_handle = m.current_window_handle
 
         def js(code):
             return m.execute_async_script('const done=arguments[arguments.length-1]; '
@@ -95,6 +100,7 @@ def driver():
         # Use actual extension settings to make each retrieval test deliberate.
         value('const s=await browser.runtime.sendMessage({action:"load_settings"}); '
               's.autoRetrieveCredentials=false; s.autoFillSingleEntry=false; s.autoSubmit=false; '
+              's.autoCompleteUsernames=true; s.credentialSorting="sortByTitle"; '
               'await browser.runtime.sendMessage({action:"save_settings",args:s}); return true;')
 
         class Form(BaseHTTPRequestHandler):
@@ -115,6 +121,7 @@ def driver():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         origin = f'http://127.0.0.1:{server.server_port}'
         value('window.e2eTab = await browser.tabs.create({url:'+json.dumps(origin+'/login')+',active:true}); return true;')
+        form_handle = wait_for(lambda: next((handle for handle in m.window_handles if handle != options_handle), None))
         time.sleep(1)
         def dom(code):
             return value('return (await browser.tabs.executeScript(e2eTab.id,{code:'+json.dumps(code)+'}))[0];')
@@ -138,6 +145,26 @@ def driver():
         def form_values():
             return dom('({username:document.querySelector("#username").value,password:document.querySelector("#password").value,totp:document.querySelector("#totp").value,submitted:document.documentElement.dataset.submitted === "true"})')
 
+        def select_dropdown(index, expected_uuids):
+            # Read the actual extension's content-generated login list, not a
+            # substitute chooser. Its inline dropdown uses a closed shadow root.
+            logins = wait_for(lambda: value('return '+msg('get_login_list')+';'))
+            assert len(logins) == 2, 'Official extension did not receive both matching logins'
+            assert {login['uuid'] for login in logins} == set(expected_uuids), 'Unexpected dropdown candidates'
+            assert not form_values()['password'], 'A login filled before browser selection'
+            m.switch_to_window(form_handle)
+            try:
+                field = m.find_element(By.ID, 'username')
+                # Native Marionette key events are trusted. Dispatching scripted
+                # DOM events would be rejected by the official extension.
+                for _ in range(index + 1):
+                    field.send_keys(Keys.ARROW_DOWN)
+                    time.sleep(.1)
+                field.send_keys(Keys.ENTER)
+            finally:
+                m.switch_to_window(options_handle)
+                value('await browser.tabs.update(e2eTab.id,{active:true}); return true;')
+
         emit(event='ready',origin=origin,firefox=subprocess.check_output(['firefox','--version'],text=True).strip(),
              extension_version=value('return browser.runtime.getManifest().version;'))
         entry_uuid = None
@@ -149,7 +176,7 @@ def driver():
             if command == 'quit': break
             if command == 'pair':
                 start('await browser.runtime.sendMessage({action:"reconnect"}); return '+msg('associate')+';')
-            elif command in ('fill','deny','locked','disabled'):
+            elif command in ('fill_first','fill_second','locked','disabled'):
                 reload_form()
                 dom('document.querySelector("#username").focus(); true')
                 start('return await browser.tabs.sendMessage(e2eTab.id,{action:"fill_username_password"});')
@@ -162,6 +189,8 @@ def driver():
                 start('return '+msg('add_credentials',['saved-user','Saved-test-password-84!',origin+'/saved','Browser logins', group_uuid])+';')
             elif command == 'update':
                 start('return '+msg('update_credentials',[entry_uuid,'e2e-user@example.test','Updated-test-password-59!',origin+'/login','',''])+';')
+            elif command == 'deny_save':
+                start('return '+msg('add_credentials',['denied-user','Never-saved-test-password!',origin+'/denied','',''])+';')
             elif command == 'cache_locked':
                 wait_for(lambda:value('return '+msg('get_status',[True])+';').get('databaseClosed'),timeout=10)
                 info=value('return '+msg('get_tab_information')+';')
@@ -186,18 +215,22 @@ def driver():
             else:
                 raise RuntimeError('Unexpected command')
             emit(event='requested',mode=command)
-            if command not in ('locked','disabled','cache_locked'):
+            if command not in ('fill_first','fill_second','locked','disabled','cache_locked'):
                 acknowledgement=json.loads(sys.stdin.readline())
                 assert acknowledgement['command']=='responded'
             response=result()
             if command=='pair':
                 status=value('return '+msg('get_status',[False])+';')
                 assert status['associated'], 'Official extension rejected pairing'
-            elif command in ('fill','deny','locked','disabled','cache_locked'):
-                if command=='fill':
+            elif command in ('fill_first','fill_second','locked','disabled','cache_locked'):
+                if command in ('fill_first','fill_second'):
+                    index = 0 if command == 'fill_first' else 1
+                    select_dropdown(index, item['matching_uuids'])
                     wait_for(lambda:form_values()['password'])
                     fields=form_values()
-                    assert fields['username']=='e2e-user@example.test' and fields['password']=='disposable-E2E-secret-43!'
+                    expected = [('e2e-user@example.test', 'disposable-E2E-secret-43!'),
+                                ('second-user@example.test', 'disposable-second-E2E-secret-72!')][index]
+                    assert (fields['username'],fields['password']) == expected, 'Selected dropdown login filled incorrectly'
                     assert not fields['submitted']
                 else:
                     time.sleep(.5)
@@ -221,6 +254,8 @@ def driver():
                 group_uuid=response['uuid']
             elif command in ('save','update'):
                 assert response==('created' if command=='save' else 'updated'), f'Official extension rejected save: {response!r}'
+            elif command == 'deny_save':
+                assert response not in ('created','updated'), 'Declined save was acknowledged as persisted'
             emit(event='result',mode=command,passed=True)
     finally:
         if server: server.shutdown()
@@ -231,6 +266,8 @@ def driver():
 
 
 def run(options):
+    if sys.platform != 'linux':
+        raise RuntimeError('Official Firefox E2E is Linux-only; use a separate Linux desktop/test VM instead of a personal macOS profile')
     artifact=ROOT/'artifacts'
     artifact.mkdir(exist_ok=True)
     xpi=Path(options.xpi).resolve() if options.xpi else artifact/'keepassxc-browser-signed.xpi'

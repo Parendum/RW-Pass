@@ -25,6 +25,7 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
   private var item: NSStatusItem?
   private var closeToTray = true
   private var quitPending = false
+  private var backgroundObservers: [(NotificationCenter, NSObjectProtocol)] = []
   private(set) var allowExit = false
 
   init(window: NSWindow, messenger: FlutterBinaryMessenger) {
@@ -32,6 +33,7 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
     channel = FlutterMethodChannel(name: "rw_pass/desktop", binaryMessenger: messenger)
     super.init()
     window.delegate = self
+    observeBackgrounding()
     installTray()
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { result(false); return }
@@ -89,6 +91,33 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
     item = nil
   }
 
+  private func observeBackgrounding() {
+    let workspace = NSWorkspace.shared.notificationCenter
+    let notifications: [(NotificationCenter, Notification.Name)] = [
+      (NotificationCenter.default, NSApplication.didHideNotification),
+      (workspace, NSWorkspace.sessionDidResignActiveNotification),
+      (workspace, NSWorkspace.screensDidSleepNotification),
+      (workspace, NSWorkspace.willSleepNotification),
+      // Best-effort system signal; the notification name is undocumented.
+      (DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked")),
+    ]
+    for (center, name) in notifications {
+      let observer = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        self?.backgrounded()
+      }
+      backgroundObservers.append((center, observer))
+    }
+  }
+
+  private func backgrounded() {
+    guard !allowExit else { return }
+    channel.invokeMethod("backgrounded", arguments: nil)
+  }
+
+  func windowDidMiniaturize(_ notification: Notification) {
+    backgrounded()
+  }
+
   func show() {
     guard let window = window else { return }
     NSApp.unhide(nil)
@@ -107,7 +136,10 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
   func windowShouldClose(_ sender: NSWindow) -> Bool {
     if allowExit { return true }
     if closeToTray {
-      if item != nil { sender.orderOut(nil) }
+      if item != nil {
+        sender.orderOut(nil)
+        backgrounded()
+      }
       else { sender.miniaturize(nil) }
     } else { requestQuit() }
     return false
@@ -120,6 +152,7 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
   @objc private func quitAction() { requestQuit() }
 
   deinit {
+    for (center, observer) in backgroundObservers { center.removeObserver(observer) }
     channel.setMethodCallHandler(nil)
     removeTray()
   }

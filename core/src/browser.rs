@@ -1,5 +1,5 @@
 //! Original approved, vault-bound subset of the KeePassXC-Browser protocol.
-use crate::{otp, storage, vault::Vault};
+use crate::{browser_connections::KEY_PREFIX, otp, storage, vault::Vault};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use keepass::db::{fields, CustomDataItem, CustomDataValue, EntryId, EntryRef, GroupId, Times};
 use serde::Deserialize;
@@ -12,7 +12,6 @@ use uuid::Uuid;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 const VERSION: &str = "2.6.6";
-const KEY_PREFIX: &str = "RWPass.Browser.Key.";
 const SUBMIT: &str = "RWPass.Browser.SubmitOrigin";
 const TTL: Duration = Duration::from_secs(90);
 type Outcome<T> = std::result::Result<T, (u8, &'static str)>;
@@ -155,6 +154,85 @@ fn origins(request: &Value) -> Outcome<(String, String)> {
     };
     Ok((site, submit))
 }
+
+fn stored_url(text: &str) -> Option<url::Url> {
+    // Stored URLs may omit their scheme. Browser requests remain strict HTTP(S)
+    // URLs, and wildcard/reference syntax must not silently become a site match.
+    if text.len() > 8192
+        || text.chars().any(char::is_control)
+        || text.contains(['*', '{', '}', '"'])
+    {
+        return None;
+    }
+    let text = text.trim();
+    let normalized = if text.contains("://") {
+        text.to_owned()
+    } else if text.starts_with("//") {
+        format!("https:{text}")
+    } else {
+        format!("https://{text}")
+    };
+    let origin = origin(&normalized).ok()?;
+    url::Url::parse(&origin).ok()
+}
+
+fn same_site(saved: &url::Url, requested: &url::Url) -> bool {
+    if saved.scheme() != requested.scheme()
+        || saved.port_or_known_default() != requested.port_or_known_default()
+    {
+        return false;
+    }
+    if saved.host() == requested.host() {
+        return true;
+    }
+    let (Some(url::Host::Domain(saved)), Some(url::Host::Domain(requested))) =
+        (saved.host(), requested.host())
+    else {
+        return false; // IP addresses only match exactly.
+    };
+    let valid_labels = |host: &str| {
+        let host = host.strip_suffix('.').unwrap_or(host);
+        host.len() <= 253
+            && host.split('.').all(|label| {
+                !label.is_empty()
+                    && label.len() <= 63
+                    && !label.starts_with('-')
+                    && !label.ends_with('-')
+                    && label
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            })
+    };
+    if !valid_labels(saved) || !valid_labels(requested) {
+        return false;
+    }
+    // Use the offline list's ICANN and PRIVATE rules. Unknown suffixes,
+    // single-label names and public-suffix-only hosts cannot broaden a match.
+    let saved = psl::domain(saved.as_bytes()).filter(|domain| domain.suffix().is_known());
+    let requested = psl::domain(requested.as_bytes()).filter(|domain| domain.suffix().is_known());
+    match (saved, requested) {
+        (Some(saved), Some(requested)) => saved == requested,
+        _ => false,
+    }
+}
+
+fn matching_origin(entry: &EntryRef<'_>, site: &str) -> Option<String> {
+    let requested = url::Url::parse(site).ok()?;
+    let matches = |value: &str| stored_url(value).filter(|url| same_site(url, &requested));
+    if let Some(url) = entry.get_url().and_then(matches) {
+        return Some(url.origin().ascii_serialization());
+    }
+    // KeePassXC/KeePass2Android additional URL fields use this exact prefix.
+    // Prefer a stable field order when more than one additional URL matches.
+    entry
+        .fields
+        .iter()
+        .filter(|(name, _)| name.starts_with("KP2A_URL"))
+        .filter_map(|(name, value)| matches(value.as_str()).map(|url| (name, url)))
+        .min_by(|(first, _), (second, _)| first.cmp(second))
+        .map(|(_, url)| url.origin().ascii_serialization())
+}
+
 fn hidden(item: Option<&CustomDataItem>) -> bool {
     match item.and_then(|item| item.value.as_ref()) {
         Some(CustomDataValue::String(value)) => value == "true",
@@ -196,9 +274,7 @@ fn matches(vault: &Vault, id: EntryId, site: &str, submit: &str) -> bool {
     let Some(entry) = vault.db.entry(id) else {
         return false;
     };
-    if !eligible(vault, &entry)
-        || entry.get_url().and_then(|url| origin(url).ok()).as_deref() != Some(site)
-    {
+    if !eligible(vault, &entry) || matching_origin(&entry, site).is_none() {
         return false;
     }
     match entry.get(SUBMIT) {
@@ -209,11 +285,18 @@ fn matches(vault: &Vault, id: EntryId, site: &str, submit: &str) -> bool {
 fn uuid(text: &str) -> Outcome<Uuid> {
     Uuid::parse_str(text).map_err(|_| (18, "Invalid entry or group UUID"))
 }
-fn summary(vault: &Vault, id: EntryId) -> Value {
+fn summary(vault: &Vault, id: EntryId, site: Option<&str>) -> Value {
     let entry = vault.db.entry(id).unwrap();
     let safe = |text: &str| text.chars().take(256).collect::<String>();
+    let saved_origin = match site {
+        Some(site) => matching_origin(&entry, site),
+        None => entry
+            .get_url()
+            .and_then(stored_url)
+            .map(|url| url.origin().ascii_serialization()),
+    };
     json!({"id":id.to_string(),"title":safe(entry.get_title().unwrap_or("")),"username":safe(entry.get_username().unwrap_or("")),
-        "url":entry.get_url().and_then(|value|origin(value).ok()).unwrap_or_default(),"has_totp":otp::from_entry(&entry).is_ok_and(|config|config.is_some())})
+        "url":saved_origin.unwrap_or_default(),"has_totp":otp::from_entry(&entry).is_ok_and(|config|config.is_some())})
 }
 fn groups(vault: &Vault, id: GroupId, depth: usize) -> Outcome<Value> {
     if depth > 64 {
@@ -269,6 +352,37 @@ pub fn request(vault: &mut Vault, outer: &Value) -> Value {
         Err((code, message)) => error(action, code, message),
     }
 }
+// The extension chooses among all matching entries. Pairing authorizes this
+// bounded lookup; no credential-bearing pending approval is created.
+fn login_response(vault: &Vault, association: &Association, candidates: &[EntryId]) -> Value {
+    let mut entries = crate::SensitiveJson(Value::Array(Vec::new()));
+    for id in candidates {
+        let entry = vault.db.entry(*id).unwrap();
+        let mut response = crate::SensitiveJson(
+            json!({"login":entry.get_username().unwrap_or(""),"password":entry.get_password().unwrap_or(""),"name":entry.get_title().unwrap_or(""),
+                    "uuid":id.uuid().simple().to_string(),"group":entry.parent().name,"groupUuid":entry.parent().id().uuid().simple().to_string(),"expired":"false"}),
+        );
+        if let Ok(Some(config)) = otp::from_entry(&entry) {
+            if let Ok(now) = otp::now() {
+                if let Ok(mut code) = config.code(now) {
+                    response
+                        .0
+                        .as_object_mut()
+                        .unwrap()
+                        .insert("totp".into(), code["code"].take());
+                    crate::wipe(&mut code);
+                }
+            }
+        }
+        entries.0.as_array_mut().unwrap().push(response.0.take());
+    }
+    let mut fields = crate::SensitiveJson(json!({
+        "count": entries.0.as_array().unwrap().len(), "id": association.id,
+        "entries": entries.0.take()
+    }));
+    success(vault, "get-logins", fields.0.take())
+}
+
 fn request_inner(vault: &mut Vault, outer: &Value, request: &Value) -> Outcome<Value> {
     let size = Zeroizing::new(request.to_string());
     if !request.is_object() || size.len() > 65536 {
@@ -323,15 +437,7 @@ fn request_inner(vault: &mut Vault, outer: &Value, request: &Value) -> Outcome<V
             if candidates.is_empty() {
                 return Err((15, "No matching logins found"));
             }
-            let summaries: Vec<_> = candidates.iter().map(|id| summary(vault, *id)).collect();
-            pending(
-                vault,
-                request,
-                Some(association),
-                "fill",
-                candidates,
-                json!({"origin":site,"submit_origin":submit,"entries":summaries}),
-            )
+            Ok(login_response(vault, &association, &candidates))
         }
         "set-login" => {
             let (site, submit) = origins(request)?;
@@ -359,7 +465,10 @@ fn request_inner(vault: &mut Vault, outer: &Value, request: &Value) -> Outcome<V
                 .map(|id| vault.db.entry(*id).unwrap().parent().id())
                 .unwrap_or(requested_group);
             let group_name = vault.db.group(group).unwrap().name.clone();
-            let summaries: Vec<_> = candidates.iter().map(|id| summary(vault, *id)).collect();
+            let summaries: Vec<_> = candidates
+                .iter()
+                .map(|id| summary(vault, *id, Some(&site)))
+                .collect();
             let title = if let Some(id) = candidates.first() {
                 vault
                     .db
@@ -400,7 +509,7 @@ fn request_inner(vault: &mut Vault, outer: &Value, request: &Value) -> Outcome<V
                 Some(association),
                 "totp",
                 vec![id],
-                json!({"entries":[summary(vault,id)]}),
+                json!({"entries":[summary(vault,id,None)]}),
             )
         }
         "create-new-group" => {
@@ -484,7 +593,7 @@ fn complete_inner(vault: &mut Vault, outer: &Value, pending: &Pending) -> Outcom
         let field = format!("{KEY_PREFIX}{name}");
         if let Some(item) = vault.db.meta.custom_data.get(&field) {
             if !matches!(&item.value,Some(CustomDataValue::String(value)) if value==&key) {
-                return Err((6, "Pairing name already exists; choose another name"));
+                return Err((6, "Pairing name already exists. Remove the old connection in Settings → Browser or choose another name"));
             }
         } else {
             vault.db.meta.custom_data.insert(
@@ -504,46 +613,6 @@ fn complete_inner(vault: &mut Vault, outer: &Value, pending: &Pending) -> Outcom
         .ok_or((8, "Browser association required"))?;
     valid_association(vault, association)?;
     match action {
-        "get-logins" => {
-            let selected = outer
-                .get("entry_ids")
-                .and_then(Value::as_array)
-                .filter(|ids| !ids.is_empty() && ids.len() <= 100)
-                .ok_or((6, "Select at least one approved entry"))?;
-            let (site, submit) = origins(request)?;
-            // An invalid later selection must wipe earlier credential responses.
-            let mut entries = crate::SensitiveJson(Value::Array(Vec::new()));
-            let mut seen = std::collections::HashSet::new();
-            for id in selected {
-                let id =
-                    EntryId::from_uuid(uuid(id.as_str().ok_or((18, "Invalid selected entry"))?)?);
-                if !pending.candidates.contains(&id) || !matches(vault, id, &site, &submit) {
-                    return Err((6, "Selected entry is no longer eligible"));
-                }
-                if !seen.insert(id) {
-                    continue;
-                }
-                let entry = vault.db.entry(id).unwrap();
-                let mut response = json!({"login":entry.get_username().unwrap_or(""),"password":entry.get_password().unwrap_or(""),"name":entry.get_title().unwrap_or(""),
-                    "uuid":id.uuid().simple().to_string(),"group":entry.parent().name,"groupUuid":entry.parent().id().uuid().simple().to_string(),"expired":"false"});
-                if let Ok(Some(config)) = otp::from_entry(&entry) {
-                    if let Ok(now) = otp::now() {
-                        if let Ok(mut code) = config.code(now) {
-                            response
-                                .as_object_mut()
-                                .unwrap()
-                                .insert("totp".into(), code["code"].take());
-                            crate::wipe(&mut code);
-                        }
-                    }
-                }
-                entries.0.as_array_mut().unwrap().push(response);
-            }
-            let mut fields =
-                json!({"count":entries.0.as_array().unwrap().len(),"id":association.id});
-            fields["entries"] = entries.0.take();
-            Ok(success(vault, action, fields))
-        }
         "get-totp" => {
             let id = *pending
                 .candidates

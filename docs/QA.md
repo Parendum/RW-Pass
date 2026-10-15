@@ -43,8 +43,9 @@ Coverage includes:
   automatic synchronization, retention settings, clipboard ownership and lock races.
 - Biometric saved-key visibility, preparation/cancellation, stale callbacks and
   password fallback; desktop tray lifecycle and browser-requested unlock.
-- Browser framing, encrypted official-extension protocol, origin checks, approvals,
-  save/pair durability and lock-state rejection.
+- Browser framing, encrypted official-extension protocol, authenticated login
+  retrieval, site/submission-origin checks, approval-bound writes, save/pair
+  durability, connection revocation and lock-state rejection.
 
 ## Independent integration checks
 
@@ -102,6 +103,86 @@ request to reopen a locked vault. A GTK-only fixture cannot detect Flutter's
 window-close handler ordering. Compositor focus policies can affect foreground
 activation and must be exercised in runtime acceptance.
 
+## macOS development acceptance
+
+Configure your own development signing as described in [NATIVE.md](NATIVE.md).
+From the repository root, build the current Rust core and Flutter app together:
+
+```sh
+./scripts/build-macos.sh --debug
+codesign --verify --deep --strict app/build/macos/Build/Products/Debug/rw_pass.app
+```
+
+Run native integration entrypoints separately from `app/`:
+
+```sh
+flutter test integration_test/vault_flow_test.dart -d macos
+flutter test integration_test/native_platform_test.dart -d macos
+flutter test integration_test/macos_keychain_signing_test.dart -d macos --dart-define=RW_PASS_TEST_PROTECTED_KEYCHAIN=true
+```
+
+The opt-in Keychain test requires a signed app and available enrolled biometrics.
+It creates, checks and deletes only uniquely named disposable items, including an
+empty secret. It does not read a protected secret, perform a Touch ID scan or
+establish successful biometric unlock. Exercise successful authentication,
+rejection, cancellation and saved-key cleanup separately on enrolled hardware.
+
+The noninteractive presence-query regression uses the production Swift source
+with injected lookup results and never contacts the system Keychain:
+
+```sh
+mkdir -p artifacts
+xcrun swiftc app/macos/Runner/RWKeychain.swift tests/apple-keychain-presence/PresenceTests.swift -framework Security -framework LocalAuthentication -o artifacts/apple-keychain-presence-tests
+artifacts/apple-keychain-presence-tests
+```
+
+For welcome-layout acceptance, check Settings and Quit without scrolling at
+800×600, 738×600 and 650×460, plus 125% interface scaling and a saved vault. Check
+that the form still scrolls to biometric actions and errors, wide desktop layouts
+remain usable at limited height, and mobile layouts retain Settings without Quit.
+The automated cases are in `app/test/welcome_layout_test.dart`.
+
+For lifecycle acceptance, keep an unlocked disposable vault covered by another
+window and verify the browser connection remains available. Then separately
+exercise application Hide, minimize, close-to-tray, display/system sleep and
+session switching with background locking enabled and disabled. Explicit Lock
+must always lock. The additional `com.apple.screenIsLocked` notification is an
+undocumented best-effort signal; actual OS Lock Screen delivery needs a separate
+manual check. Ordinary occlusion must not stand in for that check.
+
+## Official browser connection and chooser acceptance
+
+The relevant automated checks are `core/src/browser_tests.rs`,
+`core/tests/browser_protocol.rs`, `core/tests/browser_connections.rs`, native-host
+wire tests, and Flutter's `official_browser_test.dart`,
+`browser_connections_test.dart` and `desktop_lifecycle_test.dart`.
+
+Use synthetic entries to check:
+
+- A paired official extension receives eligible matching logins directly while
+  unlocked, with both accounts available to its own chooser and no app fill dialog.
+  Results are sorted and capped; unrelated fields and OTP seeds are excluded.
+- Registered-domain matching preserves scheme/effective port, private suffix
+  tenant boundaries, exact submission pins, and excluded/expired entry rules.
+  Scheme-less saved URLs and literal `KP2A_URL*` fields are covered.
+- Locked, dirty, forged and revoked connections return no credentials; delayed
+  replies cannot survive a vault/session or browser-mode change.
+- Connection names load only from the unlocked vault. Confirmation is required to
+  remove one; encrypted save/reopen preserves revocation and makes its name reusable.
+  Stale lists and dialogs cannot affect another vault; save failure stays visible.
+- Pairing, login/group writes and standalone fresh TOTP still require approval.
+  The RW Pass companion retains its exact-origin, explicitly approved fill flow.
+
+For installed-browser acceptance, follow
+`integration/keepassxc_firefox_installed.py` and its prerequisites. The wrapper
+supports Linux only and refuses macOS because isolated native-host registration
+has not been established there. The scenario uses a fresh profile, the signed
+extension and disposable vaults; it selects two logins through the extension's
+actual dropdown using trusted keyboard input. Updating the scenario or passing
+protocol/widget tests does not verify its live execution on a new revision.
+Native-host Unix-socket fixtures need a short temporary-directory path; set
+`TMPDIR` accordingly if the OS socket-path limit is exceeded.
+
 ## Platform validation boundaries
 
 Earlier acceptance covers Linux and macOS arm64 vault workflows, iOS simulator
@@ -112,7 +193,7 @@ Record the exact revision and checks for each release in sanitized release notes
 | Platform | Required acceptance and remaining limitations |
 |---|---|
 | Linux | Exercise supported enrolled hardware with fprintd and Secret Service, consent, rejection, cancellation and key cleanup. Test Wayland/X11 scaling and tray behavior. Fingerprint unlock is explicitly weaker account-level protection. |
-| macOS | Validate signed Keychain access on compatible enrolled hardware. Physical Touch ID, tray runtime and Intel builds remain pending. Direct-distribution builds require signing/notarization before release. |
+| macOS | Validate signed Keychain access on compatible enrolled hardware. Exercise successful Touch ID, cancellation, tray runtime and Intel builds for each release. Direct-distribution builds require signing/notarization before release. |
 | iOS | Simulator builds verify compilation, extension embedding and FFI; physical-device biometric and shared-Keychain AutoFill success remain unverified. Both targets need matching provisioning. |
 | Android | Enrolled emulator acceptance does not validate physical hardware or browser website delivery. Both require device acceptance. Replace debug signing before distribution. |
 | Windows | Native compilation, Hello/DPAPI, ACLs, tray behavior, installer and installed browser flows remain unvalidated. Follow the matrix in [WINDOWS.md](WINDOWS.md). |

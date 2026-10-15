@@ -366,15 +366,17 @@ class _PasswordGeneratorState extends State<PasswordGenerator> {
                                 _tab('Passphrase', 'passphrase'),
                               ],
                             ),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: _panel,
-                                border: Border.all(color: _border),
+                            Material(
+                              color: _panel,
+                              shape: const RoundedRectangleBorder(
+                                side: BorderSide(color: _border),
                               ),
-                              padding: const EdgeInsets.all(12),
-                              child: _mode == 'password'
-                                  ? _passwordOptions()
-                                  : _passphraseOptions(),
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: _mode == 'password'
+                                    ? _passwordOptions()
+                                    : _passphraseOptions(),
+                              ),
                             ),
                           ],
                         ),

@@ -252,8 +252,8 @@ class _OtpCodeViewState extends State<OtpCodeView> with WidgetsBindingObserver {
               color: color,
               backgroundColor: colors.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(4),
-              semanticsLabel: 'Time until this code expires',
-              semanticsValue: '${code.remaining} seconds',
+              semanticsLabel:
+                  'Time until this code expires: ${code.remaining} ${code.remaining == 1 ? 'second' : 'seconds'}',
             ),
             SizedBox(height: widget.mobile ? 6 : 4),
             Text(

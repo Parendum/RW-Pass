@@ -10,7 +10,7 @@ Unlock and autofill implementations use `wang.ruiz.rw_pass/platform` and the met
 | Android | AES-GCM ciphertext + per-use biometric-gated Android Keystore key | RWAutofillService + authenticated selection activity | Android 9/API28 |
 | Windows | Windows Hello, then current-user DPAPI; explicit weaker-protection consent | Browser companion; no OS provider | Windows 11/build 22000 for Hello |
 
-The unlock button is shown only for a selected vault with a confirmed saved key and an available, permitted authentication method. Presence is refreshed on vault changes, app resume, lock, storage and deletion. Native presence checks inspect metadata only: Secret Service item attributes, Apple Keychain attributes with interaction disabled, Android ciphertext/alias existence, or Windows encrypted-file attributes. An unavailable presence check does not erase previously confirmed state for the same vault; results for an old selection are ignored.
+The unlock button is shown only for a selected vault with a saved-key availability signal and an available, permitted authentication method. Presence is refreshed on vault changes, app resume, lock, storage and deletion. Native presence checks request metadata only: Secret Service item attributes, Apple Keychain attributes with interaction disabled, Android ciphertext/alias existence, or Windows encrypted-file attributes. An unavailable presence check does not erase previously confirmed state for the same vault; results for an old selection are ignored.
 
 ## Desktop window and tray
 
@@ -28,6 +28,8 @@ NSStatusItem and handles Dock reopening and Cmd-Q. Windows uses Shell_NotifyIcon
 and restores the icon or window after Explorer restarts. Restoring removes the
 minimized state and requests foreground activation; the OS/compositor controls
 whether that request may take focus.
+
+On macOS, automatic background locking follows explicit native events: application hide, window minimize, closing to the menu bar, user-session deactivation, display sleep and system sleep. It also listens for `com.apple.screenIsLocked` through the public distributed-notification API as a best-effort screen-lock signal; that system notification name is undocumented and real screen-lock delivery has not been verified. The `backgroundLock` preference gates these events; the menu bar's **Lock** action always locks. Flutter's macOS `hidden` lifecycle state also includes a window fully covered by another app, so it is not used for this policy. Ordinary focus changes, window occlusion and biometric prompts do not lock the vault. Other platforms retain their existing Flutter background lifecycle handling.
 
 Behavior was checked against KeePassXC `MainWindow::closeEvent`, `hideWindow`,
 `bringToFront`, and `BrowserService::openDatabase` in `references/keepassxc`.
@@ -51,6 +53,8 @@ Build: `scripts/build-linux.sh --release`. It compiles Rust first and packages `
 
 `RWKeychain.swift` is shared between the app and iOS extension. Items use `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` and `.biometryCurrentSet`; biometric enrollment changes invalidate access. A fresh LAContext with zero Touch ID reuse duration is created on every read. Authentication is enforced by Keychain access control; disabling/changing a UI check cannot bypass it. No password/passcode fallback is configured. The containing app and extension share only the named Keychain access group, not a plaintext app-group container.
 
+On macOS, a noninteractive metadata query may return `errSecInteractionNotAllowed` for a protected item, including attribute-only and persistent-reference queries. This status is treated only as a protected/unavailable candidate for the unlock UI. A locked Data Protection Keychain can return the same status for a missing item, so it is not proof of exact presence or successful authentication. `errSecItemNotFound` still means absent; missing-entitlement, authentication-failure and cancellation errors remain errors. The probe never retrieves a secret or changes an item. Unlock still requires the existing biometric-protected read and Rust vault password validation; a failed probe/read never deletes or rewrites the saved key. Exercise physical Touch ID scanning and the complete unlock flow separately on enrolled hardware. iOS retains its existing presence-query error handling. See [Apple's explanation of Data Protection Keychain errors](https://developer.apple.com/forums/thread/724013).
+
 The iOS project contains an actual CredentialProvider target, target dependency, Embed App Extensions phase, extension Info.plist and AutoFill/keychain entitlements. The extension rejects noninteractive access with `userInteractionRequired`; interactive access reads the protected snapshot through Keychain and lists matching credentials after authentication. Domain matching is exact (subdomains are separate), and direct identity requests validate both the record ID and service host. Credential identities published to the OS contain service/user/record metadata, never passwords.
 
 On mobile, open **Settings → Autofill** to publish or clear the vault and open the system provider settings. Publishing is explicit opt-in and creates a Keychain-protected snapshot independent of the unlocked Rust process. It remains available while the main app is locked/backgrounded. Refresh the snapshot after edits; clear it when disabling AutoFill/removing that vault. The snapshot contains the most recently published vault's entries and is not automatically synchronized by the extension. Disabling the provider in iOS Settings stops suggestions, but use the app's clear operation to remove its Keychain snapshot.
@@ -66,7 +70,39 @@ Unsigned simulator builds prove compilation, extension embedding and FFI integra
 
 The iOS scene installs an opaque native privacy cover immediately on resigning active and removes it on activation, independently of Dart background locking. This also covers the recent-app snapshot during biometric prompts without changing authentication state. Both Apple apps declare a local-network usage rationale for LAN SFTP; outgoing TCP is covered by [Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
 
-Build macOS: `scripts/build-macos.sh --release`. Xcode's Rust phase builds the selected native architectures, combines dylibs with lipo, copies to Contents/Frameworks and signs with the app identity (ad hoc when appropriate). macOS app sandboxing is disabled for direct distribution: reopening persisted external vault paths and sharing the browser companion UNIX socket require ordinary user file access. Biometric Keychain ACLs remain enforced. Mac App Store distribution requires security-scoped bookmarks and a redesign of native-host/container IPC before re-enabling the sandbox.
+### macOS development signing
+
+Build with `scripts/build-macos.sh --debug` for development or
+`scripts/build-macos.sh --release`. Store your own team setting in the ignored
+repository-root `.local-notes/apple-signing.xcconfig`:
+
+```xcconfig
+RW_PASS_DEVELOPMENT_TEAM = YOUR_TEAM_ID
+```
+
+The macOS Debug and Release configurations optionally include this file; Profile
+uses the Release configuration. Runner and RunnerTests resolve their development
+team from `RW_PASS_DEVELOPMENT_TEAM`, with no account-specific tracked default.
+This include applies to macOS only. Keep signing identities, account information,
+provisioning profiles and troubleshooting notes outside tracked files.
+
+Open `app/macos/Runner.xcworkspace` in Xcode and sign in with your own Apple
+developer account. Runner and RunnerTests use automatic signing with
+**Apple Development**. Keep the public app identifier `wang.ruiz.rwPass`
+consistent, and use a team/profile authorized for the identifier and capabilities.
+In **Signing & Capabilities**, enable Keychain Sharing and let Xcode register or
+refresh the development provisioning profile. Both macOS entitlement files request
+the app's own group, `$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)`; Xcode
+supplies authorized application/team identifiers and resolves the prefix from the
+profile. Do not fabricate these identifiers or substitute an ad-hoc signature.
+See [Apple's Keychain access-group documentation](https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps).
+
+Signature/profile verification and protected-item creation do not establish a
+successful physical Touch ID roundtrip. Follow the disposable acceptance checks
+in [QA.md](QA.md). iOS retains its separate app/extension provisioning setup
+above and does not consume this macOS local signing include.
+
+Xcode's Rust phase builds the selected native architectures, combines dylibs with lipo, copies to Contents/Frameworks and signs with the app identity. macOS app sandboxing remains disabled for local/direct builds: reopening persisted external vault paths and sharing the browser companion UNIX socket require ordinary user file access. The existing `.biometryCurrentSet` and passcode-set device-only Keychain protections remain enforced. Apple Development signing is for development; App Store distribution still requires distribution signing/profiles, security-scoped bookmarks and a redesign of native-host/container IPC before re-enabling the sandbox.
 
 Build iOS simulator: `scripts/build-ios.sh --simulator --debug`. Physical unsigned compilation: `scripts/build-ios.sh --release --no-codesign`. The Rust phase selects device/simulator target and force-loads the static archive; linker flags retain/export `rw_call` and `rw_free` for `DynamicLibrary.process()`. Required Rust targets are installed by the build phase. Modern Xcode command-line tools, Flutter, CocoaPods, Rust and compatible SDKs are required. `scripts/configure-apple-projects.rb` idempotently registers source files/targets if project structure is regenerated; normally use checked-in projects directly.
 
@@ -94,8 +130,8 @@ security or release-signing readiness.
   Secret Service. It must include successful verification, rejection, cancellation
   and saved-key cleanup.
 - macOS Touch ID and iOS shared-Keychain AutoFill require correctly signed apps,
-  matching entitlements and compatible enrolled hardware. Physical-device Apple
-  biometric/AutoFill success remains unverified; simulator compilation and
+  matching entitlements and compatible enrolled hardware. Exercise physical-device Apple
+  biometric/AutoFill success separately; simulator compilation and
   protected-storage denial are not substitutes. The diagnostic
   `scripts/build-ios-keychain-probe.sh` exercises production Keychain ACLs without
   a storage or authentication fallback.

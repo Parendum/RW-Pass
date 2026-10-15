@@ -30,6 +30,12 @@ enum RWKeychain {
     q[kSecUseAuthenticationContext as String] = context
     let status = lookup(q as CFDictionary)
     if status == errSecItemNotFound { return false }
+    #if os(macOS)
+    // A protected item can refuse even a metadata query without biometric UI.
+    // This is only an unlock-availability hint: a locked Keychain can also
+    // return this status for an absent item. read() must still authenticate.
+    if status == errSecInteractionNotAllowed { return true }
+    #endif
     guard status == errSecSuccess else { throw failure(status) }
     return true
   }

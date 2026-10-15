@@ -24,7 +24,8 @@ typedef BrowserApprover =
 
 /// Routes already decrypted official-extension requests into the Rust core.
 /// Cryptographic pairing, origin matching, credential release and writes remain
-/// in Rust. This service owns approval lifetime and never exports a vault list.
+/// in Rust. Authenticated login matches go directly to the browser's chooser;
+/// this service owns the approval lifetime for pairing, writes and fresh TOTP.
 class OfficialBrowserService {
   OfficialBrowserService(
     this.controller, {
@@ -110,7 +111,7 @@ class OfficialBrowserService {
     if (_owner != null) {
       throw const BrowserRequestError(
         'browser_busy',
-        'Another browser request is awaiting your approval.',
+        'Another browser request is in progress.',
       );
     }
     final owner = ++_serial;
@@ -211,13 +212,7 @@ class OfficialBrowserService {
       final token = metadata['token'];
       final kind = metadata['kind'];
       if (token is! String ||
-          ![
-            'associate',
-            'fill',
-            'save',
-            'totp',
-            'create_group',
-          ].contains(kind)) {
+          !['associate', 'save', 'totp', 'create_group'].contains(kind)) {
         throw const BrowserRequestError(
           'unsupported_request',
           'This browser action is unavailable.',
@@ -239,9 +234,6 @@ class OfficialBrowserService {
       // Accept only the small, reviewed subset; the immutable request remains
       // bound to the token in Rust, including its association and destination.
       if (approved) {
-        if (kind == 'fill' && decision?['entry_ids'] is List) {
-          completion['entry_ids'] = List<String>.from(decision!['entry_ids']);
-        }
         if (kind == 'associate' && decision?['name'] is String) {
           completion['name'] = decision!['name'];
         }

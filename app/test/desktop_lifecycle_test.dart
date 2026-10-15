@@ -74,6 +74,16 @@ Future<void> nativeEvent(String event) async {
   await done.future;
 }
 
+Future<void> lifecycleEvent(AppLifecycleState state) async {
+  // Use the platform channel so Flutter inserts valid intermediate states.
+  await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .handlePlatformMessage(
+        SystemChannels.lifecycle.name,
+        const StringCodec().encodeMessage(state.toString()),
+        (_) {},
+      );
+}
+
 void desktopTest(String description, WidgetTesterCallback body) => testWidgets(
   description,
   body,
@@ -108,6 +118,109 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
   });
+
+  testWidgets(
+    'macOS occlusion does not lock or restart the unlocked browser bridge',
+    (tester) async {
+      final core = FakeCore();
+      final c = VaultController(core: core);
+      final bridge = IsolatedBridge();
+      await tester.pumpWidget(
+        MaterialApp(home: VaultHome(controller: c, browserBridge: bridge)),
+      );
+      await tester.pumpAndSettle();
+      await c.accept(fixture());
+      await tester.pumpAndSettle();
+      final starts = bridge.starts;
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        await lifecycleEvent(state);
+        await tester.pumpAndSettle();
+        expect(c.vault, isNotNull);
+        expect(core.requests, isNot(contains('lock')));
+        expect(bridge.starts, starts);
+      }
+      await lifecycleEvent(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+  );
+
+  for (final enabled in [true, false]) {
+    testWidgets(
+      'macOS native backgrounding after occlusion respects lock preference $enabled',
+      (tester) async {
+        final core = FakeCore();
+        final c = VaultController(core: core);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: VaultHome(controller: c, browserBridge: IsolatedBridge()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        c.backgroundLock = enabled;
+        await c.accept(fixture());
+        await tester.pumpAndSettle();
+        await lifecycleEvent(AppLifecycleState.hidden);
+        await tester.pumpAndSettle();
+        expect(c.vault, isNotNull);
+        await nativeEvent('backgrounded');
+        await tester.pumpAndSettle();
+        expect(c.vault == null, enabled);
+        expect(core.requests.contains('lock'), enabled);
+        if (!enabled) {
+          await nativeEvent('lock');
+          await tester.pumpAndSettle();
+          expect(c.vault, isNull);
+          expect(core.requests.where((request) => request == 'lock'), hasLength(1));
+        }
+        await lifecycleEvent(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+        c.dispose();
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+    );
+  }
+
+  testWidgets(
+    'other platforms retain Flutter hidden background locking',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final core = FakeCore();
+      final c = VaultController(core: core);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: VaultHome(controller: c, browserBridge: IsolatedBridge()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await c.accept(fixture());
+      await tester.pumpAndSettle();
+      await lifecycleEvent(AppLifecycleState.hidden);
+      await tester.pumpAndSettle();
+      expect(c.vault, isNull);
+      expect(core.requests, contains('lock'));
+      await lifecycleEvent(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.linux,
+      TargetPlatform.windows,
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
 
   desktopTest('locked bridge raises once and never stacks password dialogs', (
     tester,

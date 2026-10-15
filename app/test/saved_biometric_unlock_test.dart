@@ -14,6 +14,14 @@ import 'widget_test.dart' show FakeCore;
 
 class UnlockPlatform extends SavedKeyPlatform {
   final arguments = <(String, Map<String, dynamic>)>[];
+
+  @override
+  Future<Map<String, dynamic>> status(String method) async => {
+    ...await super.status(method),
+    // TargetPlatformVariant does not change dart:io's host platform. Use the
+    // same fingerprint label for these fixtures on every test host.
+    if (method == 'biometricStatus') 'label': 'Fingerprint',
+  };
   @override
   Future<T?> invoke<T>(String method, [Map<String, dynamic>? args]) {
     arguments.add((method, Map.from(args ?? {})));
@@ -293,8 +301,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('saved-biometric-cancel')));
       await tester.pumpAndSettle();
       platform.pendingRead = Completer<String>();
-      await tester.ensureVisible(find.text('Unlock with fingerprint'));
-      await tester.tap(find.text('Unlock with fingerprint'));
+      await tester.ensureVisible(find.text('Unlock with Fingerprint'));
+      await tester.tap(find.text('Unlock with Fingerprint'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(SavedBiometricUnlockDialog), findsOneWidget);

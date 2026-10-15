@@ -24,7 +24,7 @@ fn protocol_session_guards_lock_reopen_cancel_and_mutations_invalidate_approvals
         let mut root = db.root_mut();
         let mut entry = root.add_entry();
         entry.set_protected(fields::TITLE, "Disposable session test");
-        entry.set_protected(fields::PASSWORD, "never return before approval");
+        entry.set_protected(fields::PASSWORD, "disposable paired-browser secret");
         entry.set_protected(fields::URL, "https://example.org/path");
         entry.id().to_string()
     };
@@ -50,30 +50,35 @@ fn protocol_session_guards_lock_reopen_cancel_and_mutations_invalidate_approvals
     assert_eq!(result["response"]["success"], "true");
     let association = json!({"id":"session browser","key":KEY});
     let login = json!({"action":"get-logins","url":"https://example.org"});
-    let pending = request(&association, login.clone());
-    call(json!({"op":"list"}));
-    let result = call(
-        json!({"op":"browser_complete","token":pending["approval"]["token"],"approved":true,"entry_ids":[id]}),
-    );
+    let result = request(&association, login.clone());
+    assert!(result.get("approval").is_none());
     assert_eq!(
         result["response"]["entries"][0]["password"],
-        "never return before approval"
+        "disposable paired-browser secret"
     );
-    let pending = request(&association, login.clone());
+    let write = json!({"action":"create-new-group","groupName":"Disposable pending group"});
+    let pending = request(&association, write.clone());
     call(json!({"op":"browser_cancel"}));
     assert_eq!(
         approve(&pending["approval"]["token"])["response"]["errorCode"],
         6
     );
-    let pending = request(&association, login.clone());
+    let pending = request(&association, write.clone());
     call(json!({"op":"upsert_entry","entry":{"id":id,"notes":"unrelated edit"}}));
+    assert_eq!(
+        request(&association, login.clone())["response"]["errorCode"],
+        6
+    );
     call(json!({"op":"save"}));
     assert_eq!(
         approve(&pending["approval"]["token"])["response"]["errorCode"],
         6
     );
-    let pending = request(&association, login.clone());
+    let pending = request(&association, write.clone());
     call(json!({"op":"lock"}));
+    let locked = request(&association, login);
+    assert_eq!(locked["response"]["errorCode"], 1);
+    assert!(locked["response"].get("entries").is_none());
     assert_eq!(
         approve(&pending["approval"]["token"])["response"]["errorCode"],
         1
@@ -90,7 +95,7 @@ fn protocol_session_guards_lock_reopen_cancel_and_mutations_invalidate_approvals
         )["response"]["success"],
         "true"
     );
-    let pending = request(&association, login);
+    let pending = request(&association, write);
     call(json!({"op":"open","path":path,"password":"disposable master"}));
     assert_eq!(
         approve(&pending["approval"]["token"])["response"]["errorCode"],

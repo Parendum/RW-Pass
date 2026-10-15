@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'
-    show LicenseRegistry, LicenseEntryWithLineBreaks;
+    show LicenseRegistry, LicenseEntryWithLineBreaks, defaultTargetPlatform;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -24,6 +24,7 @@ import 'managed_sftp_key.dart';
 import 'browser_extension.dart';
 import 'official_browser_service.dart';
 import 'browser_approval_dialog.dart';
+import 'browser_connections.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -157,7 +158,13 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
     c = widget.controller ?? VaultController(core: NativeVaultCore());
     browser = widget.browserBridge ?? BrowserBridge();
     officialBrowser = OfficialBrowserService(c, onWriteFailure: _message);
-    desktopWindow = DesktopWindowService(onLock: c.lock, onQuit: _quit);
+    desktopWindow = DesktopWindowService(
+      onLock: c.lock,
+      onQuit: _quit,
+      onBackgrounded: () async {
+        if (c.backgroundLock) await c.lock();
+      },
+    );
     c.addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
     c.initialize();
@@ -224,7 +231,10 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       unawaited(c.refreshUnlockSecretPresence());
     }
-    if (c.backgroundLock &&
+    // macOS Flutter "hidden" includes a visible window covered by another app.
+    // Its native backgrounded event reports actual hide/minimize/session loss.
+    if (defaultTargetPlatform != TargetPlatform.macOS &&
+        c.backgroundLock &&
         (state == AppLifecycleState.paused ||
             state == AppLifecycleState.hidden)) {
       c.lock();
@@ -434,15 +444,21 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
   Widget _welcome() => LayoutBuilder(
     builder: (context, box) {
       final wide = box.maxWidth >= 900;
-      final form = Center(
+      final desktop = supportsDesktopScale;
+      final compact = desktop && box.maxHeight < 700;
+      final horizontalPadding = wide ? 56.0 : 28.0;
+      final content = Center(
         child: SingleChildScrollView(
-          padding: EdgeInsets.all(wide ? 56 : 28),
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPadding,
+            vertical: compact ? 16 : horizontalPadding,
+          ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (!wide) ...[_brand(), const SizedBox(height: 56)],
+                if (!wide) ...[_brand(), SizedBox(height: compact ? 16 : 56)],
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -471,19 +487,19 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
                     ],
                   ),
                 ),
-                const SizedBox(height: 22),
+                SizedBox(height: compact ? 12 : 22),
                 Text(
                   c.lastPath.isEmpty
                       ? 'A safer home for\nyour passwords.'
                       : 'Welcome back.\nYour vault is ready.',
                   style: Theme.of(context).textTheme.headlineLarge,
                 ),
-                const SizedBox(height: 16),
+                SizedBox(height: compact ? 12 : 16),
                 const Text(
                   'Private by design. Keep your passwords in an encrypted KeePass database, wherever you choose.',
                   style: TextStyle(color: muted, fontSize: 16, height: 1.6),
                 ),
-                const SizedBox(height: 32),
+                SizedBox(height: compact ? 16 : 32),
                 if (c.lastPath.isNotEmpty) ...[
                   Card(
                     elevation: 0,
@@ -545,7 +561,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
                     label: const Text('Open or import a .kdbx file'),
                   ),
                 ),
-                const SizedBox(height: 28),
+                SizedBox(height: compact ? 16 : 28),
                 const Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -581,23 +597,57 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                const SizedBox(height: 24),
-                TextButton.icon(
-                  onPressed: _settings,
-                  icon: const Icon(Icons.tune_rounded, size: 18),
-                  label: const Text('Settings'),
-                ),
-                if (supportsDesktopScale)
+                if (!desktop) ...[
+                  const SizedBox(height: 24),
                   TextButton.icon(
-                    onPressed: _quit,
-                    icon: const Icon(Icons.exit_to_app, size: 18),
-                    label: const Text('Quit RW Pass'),
+                    onPressed: _settings,
+                    icon: const Icon(Icons.tune_rounded, size: 18),
+                    label: const Text('Settings'),
                   ),
+                ],
               ],
             ),
           ),
         ),
       );
+      final form = desktop
+          ? Column(
+              children: [
+                Expanded(child: content),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    4,
+                    horizontalPadding,
+                    compact ? 12 : 24,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          spacing: 8,
+                          children: [
+                            TextButton.icon(
+                              onPressed: _settings,
+                              icon: const Icon(Icons.tune_rounded, size: 18),
+                              label: const Text('Settings'),
+                            ),
+                            TextButton.icon(
+                              onPressed: _quit,
+                              icon: const Icon(Icons.exit_to_app, size: 18),
+                              label: const Text('Quit RW Pass'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : content;
       if (!wide) return form;
       return Row(
         children: [
@@ -611,38 +661,47 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
                 children: [
                   _brand(light: true),
                   Expanded(
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Image.asset(
-                            'assets/branding/vault-core.png',
-                            width: 172,
-                            height: 172,
-                            excludeFromSemantics: true,
+                    child: LayoutBuilder(
+                      builder: (context, illustrationBox) => SingleChildScrollView(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: illustrationBox.maxHeight,
                           ),
-                          const SizedBox(height: 44),
-                          const Text(
-                            'Small app.\nStrong boundaries.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 34,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -1,
-                              height: 1.2,
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Image.asset(
+                                  'assets/branding/vault-core.png',
+                                  width: 172,
+                                  height: 172,
+                                  excludeFromSemantics: true,
+                                ),
+                                const SizedBox(height: 44),
+                                const Text(
+                                  'Small app.\nStrong boundaries.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 34,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: -1,
+                                    height: 1.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                const Text(
+                                  'Local first. End-to-end encrypted.\nMade to stay with you.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Color(0xFFA5C0B6),
+                                    height: 1.7,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 18),
-                          const Text(
-                            'Local first. End-to-end encrypted.\nMade to stay with you.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Color(0xFFA5C0B6),
-                              height: 1.7,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -3271,7 +3330,7 @@ class _SettingsState extends State<_Settings> {
     children: [
       const _SettingsHeading(
         'Browser integration',
-        'Connect your browser extension to RW Pass. You approve each request before a login is shared or saved.',
+        'Connect your browser extension to RW Pass. Paired KeePassXC-Browser extensions retrieve matching logins while the vault is unlocked; choose the account in your browser.',
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -3309,12 +3368,18 @@ class _SettingsState extends State<_Settings> {
       const SizedBox(height: 12),
       Text(
         c.browserExtension == BrowserExtension.both
-            ? 'Both extensions can connect to RW Pass. Each request still needs approval. The official extension uses one chosen password app on this device.'
+            ? 'KeePassXC-Browser shows matching logins and current one-time codes in your browser while unlocked. Pairing, saving changes and separate fresh-code requests need approval in RW Pass. The included RW Pass extension asks you to approve each fill in the app.'
             : c.browserExtension == BrowserExtension.keepassxc
-            ? 'Use the official KeePassXC-Browser extension. Pair it with a named connection, then approve each login, save or one-time code in RW Pass.'
+            ? 'Pair the official KeePassXC-Browser extension with a named connection. It retrieves matching logins and current one-time codes while unlocked; choose the account in your browser. Pairing, saving changes and separate fresh-code requests need approval in RW Pass.'
             : 'Use the included RW Pass extension. Each fill asks you to choose a login for the exact website.',
         style: const TextStyle(fontSize: 12, color: muted, height: 1.6),
       ),
+      const _SettingsHeading(
+        'Connected browsers',
+        'KeePassXC-Browser connections saved in the current vault. Remove an unused connection to revoke its access and reuse its name.',
+        separated: true,
+      ),
+      BrowserConnections(controller: c),
       const _SettingsHeading(
         'One-time browser setup',
         'Install your chosen extension and register its connection using the included browser setup guide. The selection above controls which extensions RW Pass accepts.',

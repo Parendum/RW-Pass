@@ -153,6 +153,28 @@ void main() {
     expect(await service.show(), isFalse);
   });
 
+  test('background events coalesce separately from explicit tray lock', () async {
+    final backgroundFinished = Completer<void>();
+    final actions = <String>[];
+    final service = DesktopWindowService(
+      platform: TargetPlatform.macOS,
+      onBackgrounded: () async {
+        actions.add('backgrounded');
+        await backgroundFinished.future;
+      },
+      onLock: () => actions.add('lock'),
+    );
+    addTearDown(service.dispose);
+    final first = nativeEvent('backgrounded');
+    final repeated = nativeEvent('backgrounded');
+    final manualLock = nativeEvent('lock');
+    await Future<void>.delayed(Duration.zero);
+    expect(actions, ['backgrounded']);
+    backgroundFinished.complete();
+    await Future.wait([first, repeated, manualLock]);
+    expect(actions, ['backgrounded', 'lock']);
+  });
+
   testWidgets(
     'dispose cancels all call deadlines and ignores late native replies',
     (tester) async {

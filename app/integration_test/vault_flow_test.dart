@@ -35,7 +35,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.vault!.name, 'Integration vault');
       expect(find.byTooltip('Lock vault'), findsWidgets);
-      final add = find.textContaining(RegExp(r'^(New entry|Add)$'));
+      final desktopAdd = find.byTooltip('New entry');
+      final add = desktopAdd.evaluate().isNotEmpty
+          ? find.ancestor(
+              of: desktopAdd,
+              matching: find.byWidgetPredicate(
+                (widget) => widget is IconButton && widget.onPressed != null,
+              ),
+            )
+          : find.ancestor(
+              of: find.textContaining(RegExp(r'^(New entry|Add)$')),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is ButtonStyleButton && widget.onPressed != null,
+              ),
+            );
       expect(add, findsOneWidget);
       await tester.tap(add);
       await tester.pumpAndSettle();

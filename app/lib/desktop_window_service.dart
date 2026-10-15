@@ -9,6 +9,7 @@ class DesktopWindowService {
   DesktopWindowService({
     this.onLock,
     this.onQuit,
+    this.onBackgrounded,
     MethodChannel? channel,
     TargetPlatform? platform,
     this.timeout = const Duration(seconds: 5),
@@ -19,6 +20,7 @@ class DesktopWindowService {
 
   final FutureOr<void> Function()? onLock;
   final FutureOr<void> Function()? onQuit;
+  final FutureOr<void> Function()? onBackgrounded;
   final Duration timeout;
   final MethodChannel _channel;
   final TargetPlatform _platform;
@@ -77,6 +79,7 @@ class DesktopWindowService {
     final callback = switch (call.method) {
       'lock' => onLock,
       'quit' => onQuit,
+      'backgrounded' => onBackgrounded,
       _ => throw MissingPluginException('Unknown desktop window action.'),
     };
     final pending = _pendingEvents[call.method];

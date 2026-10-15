@@ -1304,6 +1304,44 @@ class VaultController extends ChangeNotifier {
     return write;
   }
 
+  bool _ownsBrowserConnectionSession(int session, String path) =>
+      !_disposed &&
+      !_locking &&
+      session == _epoch &&
+      vault != null &&
+      vault!.path == path;
+
+  Future<List<String>> browserConnections(int session, String path) async {
+    if (!_ownsBrowserConnectionSession(session, path)) {
+      throw const CoreException('Unlock this vault to manage its browsers.');
+    }
+    final result = await core
+        .call('browser_connections')
+        .timeout(nativeMetadataTimeout);
+    if (!_ownsBrowserConnectionSession(session, path)) {
+      throw const CoreException('The vault session has ended.');
+    }
+    // Retain only connection names, never extra fields from a core response.
+    final connections = (result as Map)['connections'] as List;
+    return List<String>.unmodifiable(
+      connections.map((connection) => (connection as Map)['id'] as String),
+    );
+  }
+
+  Future<bool> removeBrowserConnection(String id, int session, String path) {
+    if (busy || !_ownsBrowserConnectionSession(session, path)) {
+      return Future.value(false);
+    }
+    // Cancel pending approvals and bridge requests before changing the
+    // association. The normal mutation path persists it and schedules sync.
+    ++_browserRevision;
+    notifyListeners();
+    if (busy || !_ownsBrowserConnectionSession(session, path)) {
+      return Future.value(false);
+    }
+    return mutate('browser_connection_remove', {'id': id});
+  }
+
   Future<void> setCloseToTray(bool enabled) {
     if (_disposed) return Future<void>.value();
     final changed = closeToTray != enabled;

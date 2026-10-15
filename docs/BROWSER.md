@@ -26,19 +26,55 @@ The native host must be registered once on each desktop.
 4. Click the official extension's **Connect** button. Approve the connection in
    RW Pass and give this browser a unique pairing name. The pairing is saved
    inside the encrypted vault, so subsequent sessions can recognize it.
-5. Use the extension's ordinary fill, save/update and TOTP controls. RW Pass asks
-   you to approve the particular action. Fill approval lets you select matching
-   entries; only those entries are returned. The extension can fill their current
-   TOTP and request fresh codes. Saving previews the website, username, entry
-   title and destination group, while keeping the password concealed.
+5. Use the extension's ordinary field icon or toolbar to choose a login in its
+   own dropdown. While the vault is unlocked, the paired extension receives all
+   eligible matching usernames/passwords and available current OTP codes without
+   a separate RW Pass fill chooser. Pairing authorizes these lookups. Saving or
+   updating, creating a group, and standalone fresh TOTP requests still require
+   approval in RW Pass. Saving previews the website, username, entry title and
+   destination group while keeping the password concealed.
 
 The official extension owns its website UI, field detection, credential cache and
-settings such as automatic submission. Its own settings control those behaviors.
-RW Pass validates the requested website's exact scheme/host/port and the form
-submission origin. It does not broaden a match to subdomains or unrelated sites.
-Existing entries with no separately approved submission origin must submit to the
-same origin. Recycle-bin, template, expired and browser-hidden entries are excluded.
-Only current OTP codes leave the core; OTP seeds never go to the browser.
+settings such as automatic submission. Its own settings control those behaviors;
+selecting a login and filling the webpage happen in the browser. RW Pass does
+not log credentials. Pair only a browser extension you trust with the matching
+credentials from this vault.
+For the official extension, RW Pass offers entries for the same registered site
+domain, preserving the URL scheme and effective port. Paths, queries and fragments
+do not restrict candidates. For example, an entry saved at
+`https://account.example.org/security` is offered at
+`https://login.example.org/signin`. Matching logins populate the
+extension's list, and selecting one fills that account.
+
+KeePassXC itself can request first-time site-access confirmation unless access is
+remembered or its **Always allow access** setting is enabled. RW Pass deliberately
+uses the paired connection as authorization for matching lookups while unlocked;
+it does not implement that separate per-site permission database.
+
+The bundled offline Public Suffix List includes private hosting suffixes, such
+as `github.io`, so separately hosted tenants remain separate sites. IP addresses,
+localhost, unknown suffixes and public-suffix-only hosts match only their exact
+host. Stored URLs without a scheme default to HTTPS. Existing additional URL
+fields named `KP2A_URL` or beginning with that prefix also supply candidates;
+wildcards and entry-reference expressions are not expanded. Arbitrary custom
+fields are not searched, and saved URLs are not rewritten.
+
+This sibling-subdomain policy deliberately goes beyond KeePassXC's default
+limited subdomain matching. HTTP/HTTPS differences and different effective ports
+still prevent a match. A form with no separately approved submission origin must
+submit to the page's exact origin; an existing saved submission-origin pin stays
+exact. Domain matching never broadens the form destination. Recycle-bin,
+template, expired and browser-hidden entries remain excluded. Only current OTP
+codes leave the core; OTP seeds never go to the browser.
+
+### Manage connected browsers
+
+Unlock the intended vault and open **Settings → Browser → Connected browsers**
+to see its saved connection names. Choose **Remove** and confirm to save the
+revocation in that encrypted vault. The removed connection can no longer authorize
+requests, and its name can be reused for a new connection. Reconnect or connect
+again from the extension if it retains the old connection. Removing a connection
+does not change the browser's native-host registration or another vault's keys.
 
 ### Existing KeePassXC installation
 
@@ -93,6 +129,8 @@ The popup may close while you approve; the background worker completes the fill
 in the original tab. This companion never submits a form and does not persist
 credentials in extension storage. It refuses ambiguous multiple-password-field
 forms, cross-origin form actions and cross-origin frames.
+The companion retains exact scheme/host/port candidate matching; the registered
+site-domain policy above applies to the official KeePassXC-Browser protocol.
 
 ## Tray and browser unlock
 
@@ -126,7 +164,9 @@ with `--keepassxc`. Official traffic uses NaCl-compatible X25519 /
 XSalsa20-Poly1305 encrypted messages, per-client transport keys and strict nonce
 validation. Persistent pairing keys are checked against the currently unlocked
 KDBX vault on every authenticated action. Changing the vault invalidates pending
-requests; approvals are bounded, single-use and bound to an immutable request.
+requests. Actions that require approval use bounded, single-use tokens bound to
+an immutable request. Authenticated `get-logins` returns matching credentials
+directly for the official extension's own chooser while the vault is unlocked.
 Saving and pairing are acknowledged only after the encrypted vault has been saved.
 
 Supported official actions are `change-public-keys`, `get-databasehash`,
@@ -158,8 +198,13 @@ and installed-browser runtime behavior still require validation on Windows.
 `integration/keepassxc_firefox_installed.py` is the disposable signed-Firefox
 integration driver. It installs the actual Mozilla-signed extension into a fresh
 profile, uses its ordinary runtime/content-script actions and routes them through
-the real native host, Flutter approval and Rust vault. It never changes a personal
-profile, vault or native-host registration. Protocol tests use the upstream
+the real native host, Flutter app and Rust vault. Its scenario checks two
+matching logins with real, trusted keyboard selection in the official dropdown,
+plus pairing, mutation and fresh TOTP approvals. This wrapper is Linux-only;
+running it on macOS is refused because native-host registration isolation has
+not been established there. Run this scenario for each release; protocol and widget tests do not replace installed-browser acceptance.
+It never changes a personal profile, vault or native-host registration.
+Protocol tests use the upstream
 extension's independent TweetNaCl implementation as an interoperability peer.
 See [QA.md](QA.md) for testing instructions and platform limits.
 

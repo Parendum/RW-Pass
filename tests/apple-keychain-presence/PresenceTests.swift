@@ -22,7 +22,14 @@ import LocalAuthentication
     precondition(present && called == 1)
     let absent = try RWKeychain.contains("unlock.disposable-presence-unit-test", lookup: {_ in errSecItemNotFound})
     precondition(!absent)
-    for code in [errSecInteractionNotAllowed, errSecUserCanceled, errSecMissingEntitlement, errSecAuthFailed] {
+    #if os(macOS)
+    let protectedCandidate = try RWKeychain.contains("unlock.disposable-presence-unit-test", lookup: {_ in errSecInteractionNotAllowed})
+    precondition(protectedCandidate)
+    let errorCodes = [errSecUserCanceled, errSecMissingEntitlement, errSecAuthFailed]
+    #else
+    let errorCodes = [errSecInteractionNotAllowed, errSecUserCanceled, errSecMissingEntitlement, errSecAuthFailed]
+    #endif
+    for code in errorCodes {
       do {
         _ = try RWKeychain.contains("unlock.disposable-presence-unit-test", lookup: {_ in code})
         fatalError("A storage/authentication error was misreported as absent")
@@ -30,6 +37,6 @@ import LocalAuthentication
         precondition(error.code == Int(code))
       }
     }
-    print("PASS: Apple metadata query requests no secret, forbids UI, preserves empty presence and distinguishes missing/auth/storage errors")
+    print("PASS: Apple metadata query requests no secret, forbids UI, preserves empty presence and platform-specific protected-item hints, and throws authentication/storage errors")
   }
 }

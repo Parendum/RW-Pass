@@ -73,7 +73,7 @@ void main() {
         });
       }
 
-      for (final kind in ['associate', 'fill', 'save', 'totp']) {
+      for (final kind in ['associate', 'save', 'totp']) {
         final active = ValueNotifier(true);
         unawaited(
           showBrowserApprovalDialog(
@@ -82,7 +82,7 @@ void main() {
               data: {
                 ...core.metadata(),
                 'kind': kind,
-                'entries': kind == 'fill' || kind == 'totp' ? [safeEntry] : [],
+                'entries': kind == 'totp' ? [safeEntry] : [],
                 if (kind == 'totp') 'origin': null,
                 if (kind == 'totp') 'submit_origin': null,
               },

@@ -43,19 +43,12 @@ Map<String, dynamic> vaultData({
 class BrowserCore implements VaultCore {
   final calls = <(String, Map<String, dynamic>)>[];
   Map<String, dynamic> data = vaultData();
-  String kind = 'fill';
+  String kind = 'totp';
   Map<String, dynamic>? immediate;
   Map<String, dynamic> completion = {
     'success': 'true',
-    'action': 'get-logins',
-    'entries': [
-      {
-        'uuid': 'entry-one',
-        'login': 'alice',
-        'password': 'APPROVED_FIXTURE_PASSWORD',
-        'totp': '123456',
-      },
-    ],
+    'action': 'get-totp',
+    'totp': '123456',
   };
   Completer<dynamic>? delayedRequest;
   Completer<dynamic>? delayedComplete;
@@ -66,7 +59,7 @@ class BrowserCore implements VaultCore {
     'database_name': 'Browser fixture',
     'origin': 'https://example.org',
     'submit_origin': 'https://example.org',
-    'entries': kind == 'fill' || kind == 'totp' ? [safeEntry] : [],
+    'entries': kind == 'totp' ? [safeEntry] : [],
     'username': 'alice',
     'title': 'New browser login',
     'update': false,
@@ -152,6 +145,26 @@ Map<String, dynamic> get protocol => {
 Map<String, dynamic> get identity => {
   'id': 'paired-browser',
   'key': 'PUBLIC_ASSOCIATION_KEY',
+};
+
+Map<String, dynamic> get matchingLogins => {
+  'success': 'true',
+  'action': 'get-logins',
+  'entries': [
+    {
+      'uuid': 'entry-one',
+      'name': 'Personal account',
+      'login': 'alice',
+      'password': 'PERSONAL_FIXTURE_PASSWORD',
+      'totp': '123456',
+    },
+    {
+      'uuid': 'entry-two',
+      'name': 'Work account',
+      'login': 'alice@work.example',
+      'password': 'WORK_FIXTURE_PASSWORD',
+    },
+  ],
 };
 
 Future<BrowserApproval> openApproval(
@@ -299,36 +312,105 @@ void main() {
   );
 
   test(
-    'fill shares only selected IDs; approval metadata has no passwords or OTP code',
+    'authenticated login matches reach the browser chooser without an app approval',
     () async {
-      final (_, service, core) = await serviceFixture();
+      final core = BrowserCore()..immediate = matchingLogins;
+      final (c, service, _) = await serviceFixture(core: core);
+      var approvals = 0;
       final response = await service.handle(
         protocol,
         association: identity,
-        approve: (approval) async {
-          expect(
-            approval.data.toString(),
-            isNot(contains('PRIVATE_FIXTURE_PASSWORD')),
-          );
-          expect(approval.data.toString(), isNot(contains('123456')));
-          return {
-            'approved': true,
-            'entry_ids': ['entry-one'],
-            'title': 'IGNORED',
-            'password': 'IGNORED',
-          };
+        approve: (_) async {
+          approvals++;
+          throw StateError('Login retrieval must keep the browser foreground.');
         },
       );
-      expect(response['entries'], isNotEmpty);
+      expect(response, matchingLogins);
+      expect((response['entries'] as List), hasLength(2));
+      expect(approvals, 0);
       expect(core.calls.first.$2['association'], identity);
-      expect(core.calls.last.$2, {
-        'token': 'one-use-token',
-        'approved': true,
-        'entry_ids': ['entry-one'],
-      });
-      expect(core.calls.any((call) => call.$1 == 'list'), isFalse);
+      expect(core.calls.map((call) => call.$1), ['browser_request']);
+      expect(
+        c.vault!.entries.single.data.toString(),
+        isNot(contains('WORK_FIXTURE_PASSWORD')),
+      );
     },
   );
+
+  for (final change in ['lock', 'mode', 'vault', 'snapshot']) {
+    test(
+      '$change cancels a delayed direct login reply without prompting',
+      () async {
+        final gate = Completer<dynamic>();
+        final core = BrowserCore()..delayedRequest = gate;
+        final (c, service, _) = await serviceFixture(core: core);
+        var approvals = 0;
+        final response = service.handle(
+          protocol,
+          association: identity,
+          approve: (_) async {
+            approvals++;
+            return {'approved': true};
+          },
+        );
+        final failed = expectLater(
+          response,
+          throwsA(
+            isA<BrowserRequestError>().having(
+              (error) => error.code,
+              'code',
+              'request_cancelled',
+            ),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        if (change == 'lock') {
+          await c.lock();
+        }
+        if (change == 'mode') {
+          await c.setBrowserIntegration(extension: BrowserExtension.rwPass);
+        }
+        if (change == 'vault') {
+          await c.accept(vaultData(path: '/disposable/other.kdbx'));
+        }
+        if (change == 'snapshot') {
+          await c.accept(vaultData(title: 'Changed login'));
+        }
+        gate.complete({'response': matchingLogins});
+        await failed;
+        expect(approvals, 0);
+        expect(
+          core.calls.any((call) => call.$1 == 'browser_complete'),
+          isFalse,
+        );
+      },
+    );
+  }
+
+  test('obsolete app-side fill approval schema fails closed', () async {
+    final core = BrowserCore()..kind = 'fill';
+    final (_, service, _) = await serviceFixture(core: core);
+    var approvals = 0;
+    await expectLater(
+      service.handle(
+        protocol,
+        association: identity,
+        approve: (_) async {
+          approvals++;
+          return {'approved': true};
+        },
+      ),
+      throwsA(
+        isA<BrowserRequestError>().having(
+          (error) => error.code,
+          'code',
+          'unsupported_request',
+        ),
+      ),
+    );
+    expect(approvals, 0);
+    expect(core.calls.any((call) => call.$1 == 'browser_complete'), isFalse);
+  });
 
   test('deny consumes token without releasing credentials', () async {
     final (_, service, core) = await serviceFixture();
@@ -650,25 +732,24 @@ void main() {
   });
 
   testWidgets(
-    'fill defaults first selected entry and discloses available OTP release',
+    'pairing explains browser-side account choice and which requests need approval',
     (tester) async {
-      Map<String, dynamic>? decision;
-      await openApproval(
-        tester,
-        'fill',
-        extra: {
-          'entries': [safeEntry],
-        },
-        onResult: (value) => decision = value,
+      await openApproval(tester, 'associate');
+      expect(
+        find.textContaining('Choose the login in your browser'),
+        findsOneWidget,
       );
-      expect(find.textContaining('current one-time code'), findsOneWidget);
-      expect(find.byTooltip('One-time code included'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('official-browser-approve')));
+      expect(
+        find.textContaining('matching logins and their current one-time codes'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('requesting a fresh one-time code separately'),
+        findsOneWidget,
+      );
+      expect(find.byType(RadioListTile<String>), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('official-browser-deny')));
       await tester.pumpAndSettle();
-      expect(decision, {
-        'approved': true,
-        'entry_ids': ['entry-one'],
-      });
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -832,7 +913,11 @@ void main() {
       expect(c.browserEnabled, isFalse);
       expect(c.preferences!.getString('browserExtension'), 'both');
       expect(
-        find.textContaining('Both extensions can connect'),
+        find.textContaining('KeePassXC-Browser shows matching logins'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('approve each fill in the app'),
         findsOneWidget,
       );
       await tester.tap(find.text('Close'));
