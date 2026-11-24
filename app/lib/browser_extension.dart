@@ -1,6 +1,6 @@
 enum BrowserExtension {
-  rwPass('rw_pass', 'RW Pass'),
-  keepassxc('keepassxc', 'KeePassXC-Browser'),
+  rwPass('rw_pass', 'Legacy autofill'),
+  keepassxc('keepassxc', 'RW Pass Browser'),
   both('both', 'Both');
 
   const BrowserExtension(this.id, this.label);

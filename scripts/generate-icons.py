@@ -46,8 +46,6 @@ icon(256).save(ROOT / 'app/windows/runner/resources/app_icon.ico',
                sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 save(icon(256), 'assets/rw-pass.png')
 save(icon(1024), 'app/assets/branding/vault-core.png')
-for size in (16, 32, 48, 128):
-    save(icon(size), f'browser/extension/icon-{size}.png')
 
 # Linux SNI uses network-order ARGB bytes, shared with its XEmbed fallback.
 # A mint mark on a teal badge stays visible on both light and dark panels.
@@ -76,4 +74,4 @@ for scale in (1, 2):
     ], 'info': {'author': 'xcode', 'version': 1},
     'properties': {'template-rendering-intent': 'template'},
 }, indent=2) + '\n')
-print('Generated Vault core platform, Flutter, browser and tray icons.')
+print('Generated Vault core platform, Flutter and tray icons.')

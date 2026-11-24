@@ -3330,7 +3330,7 @@ class _SettingsState extends State<_Settings> {
     children: [
       const _SettingsHeading(
         'Browser integration',
-        'Connect your browser extension to RW Pass. Paired KeePassXC-Browser extensions retrieve matching logins while the vault is unlocked; choose the account in your browser.',
+        'Connect your browser extension to RW Pass. Choose a matching account in your browser while the vault is unlocked.',
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -3368,15 +3368,15 @@ class _SettingsState extends State<_Settings> {
       const SizedBox(height: 12),
       Text(
         c.browserExtension == BrowserExtension.both
-            ? 'KeePassXC-Browser shows matching logins and current one-time codes in your browser while unlocked. Pairing, saving changes and separate fresh-code requests need approval in RW Pass. The included RW Pass extension asks you to approve each fill in the app.'
+            ? 'RW Pass Browser shows matching logins and current one-time codes while unlocked. Pairing, saving changes and separate fresh-code requests need approval in RW Pass. Extensions using legacy autofill ask you to approve each fill in the app.'
             : c.browserExtension == BrowserExtension.keepassxc
-            ? 'Pair the official KeePassXC-Browser extension with a named connection. It retrieves matching logins and current one-time codes while unlocked; choose the account in your browser. Pairing, saving changes and separate fresh-code requests need approval in RW Pass.'
-            : 'Use the included RW Pass extension. Each fill asks you to choose a login for the exact website.',
+            ? 'Pair RW Pass Browser with a named connection. Choose a login in your browser while unlocked. Pairing, saving changes and separate fresh-code requests need approval in RW Pass.'
+            : 'Extensions using legacy autofill ask you to choose a login for the exact website and approve each fill in the app.',
         style: const TextStyle(fontSize: 12, color: muted, height: 1.6),
       ),
       const _SettingsHeading(
         'Connected browsers',
-        'KeePassXC-Browser connections saved in the current vault. Remove an unused connection to revoke its access and reuse its name.',
+        'Browser connections saved in the current vault. Remove an unused connection to revoke its access and reuse its name.',
         separated: true,
       ),
       BrowserConnections(controller: c),
@@ -3385,15 +3385,9 @@ class _SettingsState extends State<_Settings> {
         'Install your chosen extension and register its connection using the included browser setup guide. The selection above controls which extensions RW Pass accepts.',
         separated: true,
       ),
-      if (c.browserExtension.allowsKeePassxc) ...[
-        const Text(
-          'If KeePassXC is already registered, setup asks before replacing its connection and saves a backup.',
-          style: TextStyle(fontSize: 12, height: 1.6, color: muted),
-        ),
-        const SizedBox(height: 12),
-      ],
       SelectableText(
-        'python3 scripts/install-browser-host.py --protocol ${c.browserExtension.id}',
+        'python3 scripts/install-browser-host.py --protocol '
+        '${c.browserExtension.allowsKeePassxc ? 'rw_pass_browser' : 'rw_pass'}',
         style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
       ),
     ],

@@ -913,7 +913,7 @@ void main() {
       expect(c.browserEnabled, isFalse);
       expect(c.preferences!.getString('browserExtension'), 'both');
       expect(
-        find.textContaining('KeePassXC-Browser shows matching logins'),
+        find.textContaining('RW Pass Browser shows matching logins'),
         findsOneWidget,
       );
       expect(

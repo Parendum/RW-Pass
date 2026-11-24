@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Signed KeePassXC-Browser → native host → Flutter → Rust, disposable Firefox.
+"""KeePassXC-Browser → native host → Flutter → Rust, disposable Firefox.
 
 No extension, crypto, native messaging, approval UI or vault operation is mocked.
 The driver calls the installed extension's normal runtime/content-script actions.
+By default it uses the signed upstream extension; --rw-pass uses the local RW Pass
+fork as a temporary unsigned extension.
 Linux only: requires Firefox, Xvnc, Flutter and Python; downloads the Mozilla-signed XPI and
 installs marionette_driver only in a temporary virtual environment. Never uses a
 personal Firefox profile, HOME, native-host manifest or vault.
@@ -68,7 +70,12 @@ def driver():
     (profile/'user.js').write_text(f'user_pref("marionette.port", {port});\n'
         'user_pref("browser.shell.checkDefaultBrowser", false);\n'
         'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n')
-    install = [sys.executable, str(ROOT/'scripts/install-browser-host.py'), '--protocol', 'both', '--takeover-keepassxc']
+    fork = os.environ.get('RW_PASS_E2E_FORK') == '1'
+    extension_id = 'rw-pass-browser@ruiz.wang' if fork else EXTENSION
+    install = [sys.executable, str(ROOT/'scripts/install-browser-host.py'), '--protocol',
+               'rw_pass_browser' if fork else 'both']
+    if not fork:
+        install.append('--takeover-keepassxc')
     subprocess.run(install, check=True, stdout=sys.stderr, stderr=sys.stderr)
     log = (home/'firefox.log').open('w')
     firefox = subprocess.Popen(['firefox', '--headless', '--no-remote', '--marionette',
@@ -79,11 +86,11 @@ def driver():
         m.raise_for_port(timeout=30)
         m.start_session()
         m.timeout.script = 75
-        Addons(m).install(os.environ['RW_PASS_KPXC_XPI'])
+        Addons(m).install(os.environ['RW_PASS_KPXC_XPI'], temp=fork)
         m.set_context('chrome')
         uuids = json.loads(m.execute_script('return Services.prefs.getStringPref("extensions.webextensions.uuids")'))
         m.set_context('content')
-        m.navigate(f'moz-extension://{uuids[EXTENSION]}/options/options.html')
+        m.navigate(f'moz-extension://{uuids[extension_id]}/options/options.html')
         options_handle = m.current_window_handle
 
         def js(code):
@@ -221,7 +228,7 @@ def driver():
             response=result()
             if command=='pair':
                 status=value('return '+msg('get_status',[False])+';')
-                assert status['associated'], 'Official extension rejected pairing'
+                assert status['associated'], 'Extension rejected pairing'
             elif command in ('fill_first','fill_second','locked','disabled','cache_locked'):
                 if command in ('fill_first','fill_second'):
                     index = 0 if command == 'fill_first' else 1
@@ -271,7 +278,15 @@ def run(options):
     artifact=ROOT/'artifacts'
     artifact.mkdir(exist_ok=True)
     xpi=Path(options.xpi).resolve() if options.xpi else artifact/'keepassxc-browser-signed.xpi'
-    if not xpi.exists():
+    if options.rw_pass:
+        import zipfile
+        xpi = artifact/'rw-pass-browser-firefox-test.zip'
+        with zipfile.ZipFile(xpi, 'w', zipfile.ZIP_DEFLATED) as archive:
+            source = ROOT/'browser/extension'
+            for path in source.rglob('*'):
+                if path.is_file():
+                    archive.write(path, path.relative_to(source))
+    elif not xpi.exists():
         info=json.load(urllib.request.urlopen('https://addons.mozilla.org/api/v5/addons/addon/keepassxc-browser/'))
         urllib.request.urlretrieve(info['current_version']['file']['url'],xpi)
     with tempfile.TemporaryDirectory(prefix='rw-pass-browser-e2e-') as temporary:
@@ -284,6 +299,9 @@ def run(options):
                  CARGO_HOME=os.environ.get('CARGO_HOME',str(Path.home()/'.cargo')),
                  RUSTUP_HOME=os.environ.get('RUSTUP_HOME',str(Path.home()/'.rustup')),
                  RW_PASS_CORE_LIBRARY=str(Path(options.core).resolve()),RW_PASS_KPXC_XPI=str(xpi))
+        if options.rw_pass:
+            env['RW_PASS_E2E_FORK'] = '1'
+        env['MOZ_REMOTE_ALLOW_SYSTEM_ACCESS'] = '1'
         env.pop('WAYLAND_DISPLAY',None)
         venv=home/'venv'
         subprocess.run([sys.executable,'-m','venv',str(venv)],check=True)
@@ -309,6 +327,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--driver',action='store_true')
     parser.add_argument('--xpi')
+    parser.add_argument('--rw-pass',action='store_true',help='Test the temporarily installed RW Pass Browser extension')
     parser.add_argument('--app',default=str(ROOT/'app'))
     parser.add_argument('--core',default=str(ROOT/'core/target/release/librw_pass_core.so'))
     parser.add_argument('--flutter',default='flutter')

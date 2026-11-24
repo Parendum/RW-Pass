@@ -13,10 +13,11 @@ remain visible on light and dark panels. The Flutter header and welcome illustra
 
 Run `python3 scripts/generate-icons.py` from any directory to regenerate the
 Flutter asset, Linux PNG and embedded tray pixels, macOS application and template
-tray assets, iOS app icons, Android launcher icons, Windows ICO and RW Pass browser
-extension icons. Requires Pillow and `rsvg-convert` from librsvg. iOS gets an opaque
+tray assets, iOS app icons, Android launcher icons and Windows ICO. Requires Pillow and `rsvg-convert` from librsvg. iOS gets an opaque
 square image so the operating system applies its own mask. macOS tray assets use
 template rendering so the system supplies the appropriate foreground color.
+Run `python3 scripts/generate-browser-icons.py` to update the Firefox extension's
+icons and toolbar states from the same masters.
 
 Linux requires the desktop filename, icon name and Wayland application ID to
 match: `wang.ruiz.rw_pass`. After building, run

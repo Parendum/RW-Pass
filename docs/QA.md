@@ -171,13 +171,12 @@ Use synthetic entries to check:
   remove one; encrypted save/reopen preserves revocation and makes its name reusable.
   Stale lists and dialogs cannot affect another vault; save failure stays visible.
 - Pairing, login/group writes and standalone fresh TOTP still require approval.
-  The RW Pass companion retains its exact-origin, explicitly approved fill flow.
 
 For installed-browser acceptance, follow
 `integration/keepassxc_firefox_installed.py` and its prerequisites. The wrapper
 supports Linux only and refuses macOS because isolated native-host registration
 has not been established there. The scenario uses a fresh profile, the signed
-extension and disposable vaults; it selects two logins through the extension's
+extension (or the temporary local extension with `--rw-pass`) and disposable vaults; it selects two logins through the extension's
 actual dropdown using trusted keyboard input. Updating the scenario or passing
 protocol/widget tests does not verify its live execution on a new revision.
 Native-host Unix-socket fixtures need a short temporary-directory path; set

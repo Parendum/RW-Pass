@@ -1,46 +1,197 @@
 {
-  "manifest_version": 3,
-  "name": "RW Pass",
-  "description": "Fill a login from your unlocked RW Pass vault, with your approval.",
-  "version": "0.1.0",
-  "permissions": [
-    "nativeMessaging",
-    "activeTab",
-    "scripting"
-  ],
-  "action": {
-    "default_popup": "popup.html",
-    "default_title": "Fill with RW Pass",
-    "default_icon": {
-      "16": "icon-16.png",
-      "32": "icon-32.png"
-    }
-  },
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "rw-pass@ruiz.wang",
-      "strict_min_version": "121.0"
-    }
-  },
-  "icons": {
-    "16": "icon-16.png",
-    "32": "icon-32.png",
-    "48": "icon-48.png",
-    "128": "icon-128.png"
-  },
-  "background": {
-    "service_worker": "background.js",
-    "scripts": [
-      "background.js"
-    ]
-  },
-  "minimum_chrome_version": "121",
-  "commands": {
-    "_execute_action": {
-      "suggested_key": {
-        "default": "Ctrl+Shift+Y",
-        "mac": "Command+Shift+Y"
-      }
-    }
-  }
+    "manifest_version": 2,
+    "name": "RW Pass Browser",
+    "version": "1.10.4.1",
+    "description": "__MSG_extensionDescription__",
+    "author": "RW Pass contributors",
+    "homepage_url": "https://github.com/iruizr7/RW-Pass",
+    "icons": {
+        "16": "icons/rw-pass.svg",
+        "32": "icons/rw-pass.svg",
+        "48": "icons/rw-pass.svg",
+        "64": "icons/rw-pass.svg",
+        "96": "icons/rw-pass.svg",
+        "128": "icons/rw-pass.svg"
+    },
+    "browser_action": {
+        "default_icon": {
+            "16": "icons/rw-pass.svg",
+            "18": "icons/rw-pass.svg",
+            "19": "icons/rw-pass.svg",
+            "32": "icons/rw-pass.svg",
+            "36": "icons/rw-pass.svg",
+            "38": "icons/rw-pass.svg",
+            "64": "icons/rw-pass.svg"
+        },
+        "default_title": "RW Pass Browser",
+        "default_popup": "popups/popup.html"
+    },
+    "options_ui": {
+        "page": "options/options.html",
+        "open_in_tab": true
+    },
+    "background": {
+        "scripts": [
+            "common/browser-polyfill.min.js",
+            "common/global.js",
+            "common/sites.js",
+            "background/nacl.min.js",
+            "background/nacl-util.min.js",
+            "background/client.js",
+            "background/keepass.js",
+            "background/httpauth.js",
+            "background/offscreen.js",
+            "background/browserAction.js",
+            "background/credentials.js",
+            "background/tabs.js",
+            "background/page.js",
+            "background/event.js",
+            "background/init.js"
+        ]
+    },
+    "content_scripts": [
+        {
+            "matches": [
+                "<all_urls>"
+            ],
+            "exclude_matches": [
+                "file:///*.xml*"
+            ],
+            "js": [
+                "common/browser-polyfill.min.js",
+                "common/global.js",
+                "common/sites.js",
+                "content/ui.js",
+                "content/banner.js",
+                "content/autocomplete.js",
+                "content/credential-autocomplete.js",
+                "content/custom-fields-banner.js",
+                "content/fields.js",
+                "content/fill.js",
+                "content/form.js",
+                "content/icon.js",
+                "content/icon-handler.js",
+                "content/keepassxc-browser.js",
+                "content/observer-helper.js",
+                "content/pwgen.js",
+                "content/totp-autocomplete.js",
+                "content/totp-field.js",
+                "content/username-field.js"
+            ],
+            "run_at": "document_idle",
+            "all_frames": true
+        },
+        {
+            "matches": [
+                "<all_urls>"
+            ],
+            "exclude_matches": [
+                "*://*/*.xml*",
+                "file:///*.xml*"
+            ],
+            "js": [
+                "content/passkeys-inject.js",
+                "content/passkeys-utils.js"
+            ],
+            "run_at": "document_start",
+            "all_frames": true
+        }
+    ],
+    "commands": {
+        "fill_username_password": {
+            "description": "__MSG_contextMenuFillUsernameAndPassword__",
+            "suggested_key": {
+                "default": "Alt+Shift+U",
+                "mac": "MacCtrl+Shift+U"
+            }
+        },
+        "fill_password": {
+            "description": "__MSG_contextMenuFillPassword__",
+            "suggested_key": {
+                "default": "Alt+Shift+I",
+                "mac": "MacCtrl+Shift+I"
+            }
+        },
+        "fill_totp": {
+            "description": "__MSG_contextMenuFillTOTP__",
+            "suggested_key": {
+                "default": "Alt+Shift+O",
+                "mac": "MacCtrl+Shift+O"
+            }
+        },
+        "show_password_generator": {
+            "description": "__MSG_contextMenuShowPasswordGenerator__",
+            "suggested_key": {
+                "default": "Alt+Shift+G",
+                "mac": "MacCtrl+Shift+G"
+            }
+        },
+        "save_credentials": {
+            "description": "__MSG_contextMenuSaveCredentials__"
+        },
+        "redetect_fields": {
+            "description": "__MSG_popupRedetectButton__"
+        },
+        "choose_credential_fields": {
+            "description": "__MSG_popupChooseCredentialsText__"
+        },
+        "retrieve_credentials_forced": {
+            "description": "__MSG_credentialsRetrieveButton__"
+        },
+        "request_autotype": {
+            "description": "__MSG_contextMenuRequestGlobalAutoType__"
+        },
+        "reopen_database": {
+            "description": "__MSG_popupReopenButton__"
+        },
+        "lock_database": {
+            "description": "__MSG_lockDatabase__"
+        },
+        "reload_extension": {
+            "description": "__MSG_popupReloadButton__"
+        }
+    },
+    "web_accessible_resources": [
+        "icons/rw-pass-colored-cross.svg",
+        "icons/help.svg",
+        "icons/rw-pass.svg",
+        "icons/key.svg",
+        "icons/rw-pass-colored-locked.svg",
+        "icons/otp.svg",
+        "css/autocomplete.css",
+        "css/banner.css",
+        "css/button.css",
+        "css/colors.css",
+        "css/define.css",
+        "css/notification.css",
+        "css/pwgen.css",
+        "css/username.css",
+        "css/totp.css",
+        "content/passkeys.js"
+    ],
+    "permissions": [
+        "activeTab",
+        "clipboardWrite",
+        "contextMenus",
+        "cookies",
+        "nativeMessaging",
+        "notifications",
+        "storage",
+        "tabs",
+        "webNavigation",
+        "webRequest",
+        "webRequestBlocking",
+        "https://*/*",
+        "http://*/*"
+    ],
+    "optional_permissions": [
+        "privacy"
+    ],
+    "applications": {
+        "gecko": {
+            "id": "rw-pass-browser@ruiz.wang",
+            "strict_min_version": "115.0"
+        }
+    },
+    "default_locale": "en"
 }

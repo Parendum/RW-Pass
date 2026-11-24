@@ -20,6 +20,8 @@ import tempfile
 
 OFFICIAL = 'org.keepassxc.keepassxc_browser'
 OWN = 'wang.ruiz.rw_pass'
+FORK = 'wang.ruiz.rw_pass_browser'
+FORK_FIREFOX = 'rw-pass-browser@ruiz.wang'
 OFFICIAL_CHROME = 'oboonakemofpalcgghocfoadofidjkkk'
 OFFICIAL_FIREFOX = 'keepassxc-browser@keepassxc.org'
 LEDGER = 'keepassxc-registration-backups.json'
@@ -155,10 +157,13 @@ def registration_plan(args, home, platform, folder, config=None):
     manifests = {}
     for name, binary, firefox_id, chrome_ids in [
         (OWN, own_binary, 'rw-pass@ruiz.wang', [args.chrome_id] if args.chrome_id else []),
+        (FORK, official_binary, FORK_FIREFOX, []),
         (OFFICIAL, official_binary, OFFICIAL_FIREFOX,
          [OFFICIAL_CHROME] + ([args.keepassxc_chrome_id] if args.keepassxc_chrome_id else [])),
     ]:
         if name == OWN and args.protocol not in ('rw_pass', 'both'):
+            continue
+        if name == FORK and args.protocol != 'rw_pass_browser':
             continue
         if name == OFFICIAL and args.protocol not in ('keepassxc', 'both'):
             continue
@@ -167,7 +172,7 @@ def registration_plan(args, home, platform, folder, config=None):
         chromium = {**base, 'allowed_origins': [f'chrome-extension://{identifier}/'
                                                 for identifier in dict.fromkeys(chrome_ids)]}
         if platform == 'win32':
-            prefix = 'keepassxc' if name == OFFICIAL else 'rw-pass'
+            prefix = {OFFICIAL: 'keepassxc', FORK: 'rw-pass-browser', OWN: 'rw-pass'}[name]
             firefox_file = folder / f'{prefix}-firefox-host.json'
             manifests[str(firefox_file)] = encoded(firefox)
             registrations.append(dict(kind='registry', path=rf'Software\Mozilla\NativeMessagingHosts\{name}',
@@ -266,7 +271,7 @@ def install(args, root, home, platform, folder, config=None, registry=None, buil
             registry.install(registration['path'], registration['value'])
         print(f'Installed {registration["path"]}')
     print('Select the matching browser integration in RW Pass settings, unlock a vault, '
-          'then connect the extension. KeePassXC-Browser association requires approval in RW Pass.')
+          'then connect the extension. Browser pairing requires approval in RW Pass.')
 
 
 def restore(folder, registry=None, dry_run=False):
@@ -320,7 +325,7 @@ def restore(folder, registry=None, dry_run=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--chrome-id', help='ID of the unpacked RW Pass Chromium extension')
-    parser.add_argument('--protocol', choices=['rw_pass', 'keepassxc', 'both'], default='rw_pass')
+    parser.add_argument('--protocol', choices=['rw_pass', 'rw_pass_browser', 'keepassxc', 'both'], default='rw_pass')
     parser.add_argument('--keepassxc-chrome-id', help='Optional explicitly trusted unpacked official extension ID')
     parser.add_argument('--takeover-keepassxc', action='store_true', help='Back up and replace existing KeePassXC registrations')
     parser.add_argument('--restore-keepassxc', action='store_true', help='Restore prior official registrations safely')

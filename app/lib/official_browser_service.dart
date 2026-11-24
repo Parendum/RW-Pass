@@ -105,7 +105,7 @@ class OfficialBrowserService {
     if (!_allowed) {
       throw const BrowserRequestError(
         'vault_locked',
-        'Unlock the vault and enable KeePassXC-Browser first.',
+        'Unlock the vault and enable browser integration first.',
       );
     }
     if (_owner != null) {

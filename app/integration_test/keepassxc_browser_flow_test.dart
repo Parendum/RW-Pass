@@ -13,7 +13,7 @@ import 'package:rw_pass/vault_controller.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
-    'Signed official Firefox dropdown selects two logins, saves and supplies TOTP',
+    'Firefox browser dropdown selects two logins, saves and supplies TOTP',
     (tester) async {
       final python = Platform.environment['RW_PASS_E2E_PYTHON'];
       final driverPath = Platform.environment['RW_PASS_E2E_DRIVER'];
@@ -59,7 +59,7 @@ void main() {
       });
       final ready = await next('ready');
       debugPrint(
-        'Testing signed KeePassXC-Browser ${ready['extension_version']} on ${ready['firefox']}',
+        'Testing KeePassXC-compatible browser ${ready['extension_version']} on ${ready['firefox']}',
       );
       final origin = ready['origin'] as String;
       SharedPreferences.setMockInitialValues({});
@@ -176,7 +176,7 @@ void main() {
         final result = await nextResultWithoutFillApproval();
         expect(result['passed'], isTrue);
         debugPrint(
-          'PASS actual signed Firefox $mode ${deny ? 'denied' : 'approved'}',
+          'PASS actual Firefox $mode ${deny ? 'denied' : 'approved'}',
         );
       }
 
@@ -207,7 +207,7 @@ void main() {
         expect(controller.vault, isNotNull, reason: controller.error);
         await tester.pumpAndSettle();
         debugPrint(
-          'PASS explicit signed Firefox unlock request opens password dialog',
+          'PASS explicit Firefox unlock request opens password dialog',
         );
       }
 
@@ -221,7 +221,7 @@ void main() {
         command(selection);
         await next('requested');
         expect((await nextResultWithoutFillApproval())['passed'], isTrue);
-        debugPrint('PASS actual signed Firefox dropdown $selection');
+        debugPrint('PASS actual Firefox dropdown $selection');
       }
       await approve('totp');
       await controller.lock();

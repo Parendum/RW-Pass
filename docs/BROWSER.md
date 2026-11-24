@@ -1,10 +1,40 @@
 # Browser integration
 
 In **Settings → Browser**, enable the connection and choose
-**RW Pass**, **KeePassXC-Browser**, or **Both**. The choice is saved on this device.
+**RW Pass Browser**, **Legacy autofill**, or **Both**. The choice is saved on this device.
 Both enables the two browser protocols against the same unlocked vault; it does
 not combine RW Pass with a simultaneously connected KeePassXC desktop database.
 The native host must be registered once on each desktop.
+
+## RW Pass Browser
+
+**Experimental:** the installed-Firefox acceptance test has not yet passed
+reliably. Do not rely on this extension as the only way to access a vault.
+
+`browser/extension` is a Firefox extension based on KeePassXC-Browser. It retains
+the upstream browser interface and uses the KeePassXC-compatible protocol,
+but has its own extension ID and native host name. It can therefore coexist
+with KeePassXC's own extension and native host. In **Settings → Browser**,
+enable **RW Pass Browser** or **Both**.
+
+Install the bridge without taking over KeePassXC's registration:
+
+```sh
+python3 scripts/install-browser-host.py --protocol rw_pass_browser
+```
+
+In Firefox, open `about:debugging` → **This Firefox** → **Load Temporary
+Add-on**, and select `browser/extension/manifest.json`. Connect the
+extension and approve its pairing in RW Pass. The temporary installation is
+removed when Firefox exits; a signed package is needed for a persistent
+installation. This extension is currently packaged for Firefox only.
+
+The extension uses the same RW Pass backend and limitations described below for
+the official extension. In particular, matching and site permissions can
+differ from KeePassXC, and passkeys, browser password generation, global
+auto-type and browser-driven vault creation/locking are not supported by RW
+Pass. Keeping the upstream UI does not add those backend capabilities.
+The extension's provenance and GPL license are recorded in its directory.
 
 ## Official KeePassXC-Browser
 
@@ -17,11 +47,10 @@ The native host must be registered once on each desktop.
    python3 scripts/install-browser-host.py --protocol keepassxc
    ```
 
-   Use `--protocol both --chrome-id YOUR_RW_PASS_EXTENSION_ID` if you also use the
-   unpacked RW Pass extension in Chromium. For both extensions in Firefox,
-   `--protocol both` is enough. Rust and Python 3 are required by this source-based
-   installer. It builds and installs the host for the current user only.
-3. Restart the browser, open RW Pass, select **KeePassXC-Browser** or **Both** in
+   Rust and Python 3 are required by this source-based installer. It builds and
+   installs the host for the current user only. RW Pass Browser uses its separate
+   `rw_pass_browser` registration described above.
+3. Restart the browser, open RW Pass, select **RW Pass Browser** or **Both** in
    Settings, and unlock the intended vault.
 4. Click the official extension's **Connect** button. Approve the connection in
    RW Pass and give this browser a unique pairing name. The pairing is saved
@@ -103,35 +132,6 @@ changes made by another installer rather than overwriting them. No system-wide
 registration is modified. Existing KeePassXC database pairing metadata remains
 untouched; RW Pass requests its own explicit pairing.
 
-## RW Pass companion
-
-The included companion supports Chromium-based browsers and Firefox. It offers
-approved login filling; saving and TOTP are provided through the official
-extension described above.
-
-1. Select **RW Pass** or **Both** in the app's browser settings.
-2. Chromium/Chrome/Edge/Brave: open Extensions, enable developer mode, and load
-   `browser/extension` unpacked. Copy its extension ID, then run:
-
-   ```sh
-   python3 scripts/install-browser-host.py --chrome-id YOUR_EXTENSION_ID
-   ```
-
-3. Firefox: use `about:debugging` → This Firefox → Load Temporary Add-on and select
-   `browser/extension/manifest.json`. Run `python3 scripts/install-browser-host.py`.
-   Temporary add-ons last until Firefox restarts; permanently distributing this
-   custom extension would require Mozilla signing.
-4. On a login form, click **Fill login** in the RW Pass browser toolbar popup and
-   approve a matching entry in the unlocked app. Its shortcut is **Ctrl+Shift+Y**
-   (**Command+Shift+Y** on macOS), configurable in the browser.
-
-The popup may close while you approve; the background worker completes the fill
-in the original tab. This companion never submits a form and does not persist
-credentials in extension storage. It refuses ambiguous multiple-password-field
-forms, cross-origin form actions and cross-origin frames.
-The companion retains exact scheme/host/port candidate matching; the registered
-site-domain policy above applies to the official KeePassXC-Browser protocol.
-
 ## Tray and browser unlock
 
 Desktop windows close to the system tray by default. Change this in
@@ -147,9 +147,8 @@ biometric key, a visible authentication prompt starts immediately; choose
 **Use password** to cancel the scan and use the master password instead.
 Repeated requests do not stack dialogs or restart scanning. No browser request
 bypasses the master password or biometrics.
-Background availability checks never open the dialog or request focus. The RW Pass
-companion's explicit Fill action also raises a locked vault; request Fill again
-after unlocking. Approval dialogs for an unlocked vault also bring RW Pass forward.
+Background availability checks never open the dialog or request focus. Approval
+dialogs for an unlocked vault also bring RW Pass forward.
 Window activation remains subject to the desktop compositor's focus policy.
 
 The app must already be running (a tray window counts), and browser integration

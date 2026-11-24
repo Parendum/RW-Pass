@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <title>RW Pass vault</title>
+  <g fill="none" stroke="#202020" stroke-width="2.4">
+    <rect x="3" y="3" width="24" height="26" rx="6"/>
+    <circle cx="15" cy="16" r="7.6"/>
+  </g>
+  <g fill="#202020">
+    <rect x="25" y="8" width="4" height="5" rx="1"/>
+    <rect x="25" y="19" width="4" height="5" rx="1"/>
+    <path d="M13.8 16 A2.6 2.6 0 1 1 16.2 16 L17 21 H13 Z"/>
+  </g>
+</svg><circle cx="27" cy="5" r="4" fill="#287dc4" stroke="white" stroke-width="1"/></svg>

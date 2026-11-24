@@ -69,6 +69,25 @@ class InstallerTests(unittest.TestCase):
         self.assertFalse(self.folder.exists())
         self.assertFalse((self.official.parent / (installer.OWN + '.json')).exists())
 
+    def test_fork_has_separate_host_and_does_not_touch_keepassxc(self):
+        original = self.original()
+        self.args.protocol = 'rw_pass_browser'
+        self.install()
+        fork = json.loads((self.official.parent / (installer.FORK + '.json')).read_text())
+        self.assertEqual(fork['allowed_extensions'], [installer.FORK_FIREFOX])
+        self.assertEqual(fork['path'], str(self.folder / 'keepassxc-wrapper'))
+        self.assertEqual(self.official.read_bytes(), original)
+
+    def test_fork_uses_its_own_windows_firefox_registration(self):
+        registry = FakeRegistry()
+        self.args.protocol = 'rw_pass_browser'
+        self.install(platform='win32', registry=registry)
+        key = rf'Software\Mozilla\NativeMessagingHosts\{installer.FORK}'
+        manifest = json.loads(Path(registry.values[key]['value']).read_text())
+        self.assertEqual(manifest['allowed_extensions'], [installer.FORK_FIREFOX])
+        self.assertTrue(manifest['path'].endswith('keepassxc-wrapper.exe'))
+        self.assertEqual(len(registry.values), 1)
+
     def test_explicit_takeover_backup_repeated_install_and_exact_restore(self):
         original = self.original()
         self.args.takeover_keepassxc = True

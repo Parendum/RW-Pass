@@ -102,7 +102,7 @@ fn increment(mut nonce: [u8; 24]) -> Option<[u8; 24]> {
 }
 fn error(request: &Value, code: &str) -> Value {
     let message = match code {
-        "1" => "Open and unlock RW Pass, and enable KeePassXC-Browser integration.",
+        "1" => "Open and unlock RW Pass, and enable browser integration.",
         "3" => "A valid client key exchange is required.",
         "4" => "The encrypted browser request is invalid or has already been used.",
         "6" => "Action cancelled or denied.",

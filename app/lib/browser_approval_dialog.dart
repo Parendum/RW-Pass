@@ -102,7 +102,7 @@ class _BrowserApprovalDialogState extends State<BrowserApprovalDialog> {
         .toList();
     final origin = metadata['origin']?.toString();
     final heading = switch (kind) {
-      'associate' => 'Connect KeePassXC-Browser?',
+      'associate' => 'Connect browser extension?',
       'save' => updating ? 'Update browser login?' : 'Save browser login?',
       'totp' => 'Share one-time code?',
       'create_group' => 'Create browser group?',
