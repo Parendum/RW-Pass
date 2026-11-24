@@ -71,20 +71,36 @@ in [Native integration](docs/NATIVE.md) and the [testing guide](docs/QA.md).
 
 ## Run and build
 
-See [the testing guide](docs/QA.md) for automated checks, platform acceptance tests and validation limitations. Local build products are under `artifacts/` and are not checked into Git: Linux `RW-Pass-linux-x64.tar.gz`, macOS `rw-pass-macos-arm64.zip`, iOS `rw-pass-ios-simulator.zip` (plus an unsigned device archive), and Android `rw-pass-android-release.apk`. Checksums are in `artifacts/SHA256SUMS`.
+See [the testing guide](docs/QA.md) for automated checks, platform acceptance tests and validation limitations. Local build products are under `artifacts/` and are not checked into Git. Linux packages include the app version in the archive name.
 
 ### Linux
 
-Install Flutter, Rust, CMake, Ninja, clang, GTK3 development packages and libsecret development packages. Then:
+Install Flutter, Rust, CMake, Ninja, clang, GTK3 development packages and libsecret development packages. From the repository root, build and package the Linux x64 release:
 
 ```sh
-./scripts/build-linux.sh --release
-./scripts/launch-linux.sh
+./scripts/package-linux.sh
 ```
 
-Keep the entire `bundle/` directory together. `librw_pass_core.so`, the Flutter engine and assets are required. The optional fingerprint feature additionally needs an active Secret Service, libfprint/fprintd and an enrolled supported reader. Enable **Allow weaker Linux fingerprint unlock** in Settings, then select the fingerprint-unlock checkbox when opening your vault with its password.
+The script builds the Rust core and the Flutter release and puts the executable,
+libraries, assets and launcher in `artifacts/RW-Pass-<version>-linux-x64.tar.gz`.
+Extract the whole package to a durable location and register it in your user's
+application menu:
 
-For an application-menu entry and the correct Wayland taskbar icon, run `./install-linux-desktop.py` inside the extracted Linux package (or `python3 scripts/install-linux-desktop.py` from the repository after building). See [the icon assets and regeneration guide](docs/BRANDING.md).
+```sh
+rw_version=1.0.0
+rw_install_dir="$HOME/.local/opt/rw-pass/$rw_version"
+mkdir -p "$rw_install_dir"
+tar -xzf "artifacts/RW-Pass-$rw_version-linux-x64.tar.gz" \
+  -C "$rw_install_dir" --strip-components=1
+python3 "$rw_install_dir/install-linux-desktop.py"
+```
+
+Open **RW Pass** from the application menu. For an upgrade, close RW Pass and
+register the new version's directory with the same command.
+The optional fingerprint feature additionally needs an active Secret Service,
+libfprint/fprintd and an enrolled supported reader. Enable **Allow weaker Linux
+fingerprint unlock** in Settings, then select the fingerprint-unlock checkbox
+when opening your vault with its password.
 
 Use `launch-rw-pass` in the packaged Linux folder. It prefers native Wayland on a Wayland desktop, avoiding an inherited `GDK_BACKEND=x11` setting that can make the UI too small on scaled displays. For explicit X11 compatibility, launch with `RW_PASS_GDK_BACKEND=x11`. Desktop interface size can be adjusted in **Settings → General → Interface size** and is saved separately from the system display scale.
 
@@ -133,6 +149,31 @@ For a first manual macOS smoke test:
 4. Then follow [browser setup](docs/BROWSER.md) and test SFTP with a disposable vault and remote path.
 
 For an SFTP server on your home or office network, allow RW Pass local-network access when Apple asks. If previously denied, enable it in the system's Privacy & Security settings before retrying the connection.
+
+### Track desktop versions
+
+The app version comes from `app/pubspec.yaml`. Git tags such as `v1.0.0`
+identify the source for each release. Use a patch version for fixes, a minor
+version for compatible features, or a major version for breaking changes.
+Increment the build number after `+` for each release as well. RW Pass Browser
+has its own version in `browser/extension/manifest.json`.
+
+To check the newest tagged version from an existing checkout:
+
+```sh
+git fetch --tags origin
+git tag --list 'v*' --sort=-v:refname | head -n 1
+```
+
+On macOS, select RW Pass in Finder and use **Get Info** to compare the installed
+version. To install a newer tag, check out that tag, build the release and copy
+the new `rw_pass.app` to Applications, replacing the previous app:
+
+```sh
+git switch --detach v1.0.0
+./scripts/build-macos.sh --release
+open app/build/macos/Build/Products/Release
+```
 
 ### Android / Windows
 
