@@ -27,7 +27,11 @@ In Firefox, open `about:debugging` → **This Firefox** → **Load Temporary
 Add-on**, and select `browser/extension/manifest.json`. Connect the
 extension and approve its pairing in RW Pass. The temporary installation is
 removed when Firefox exits; a signed package is needed for a persistent
-installation. This extension is currently packaged for Firefox only.
+installation. RW Pass Browser requires desktop Firefox 140 or later, which
+shows the add-on's data consent prompt. The extension sends page and form
+URLs to the local RW Pass bridge for credential matching. Saving a login
+sends the username and password to the same bridge for approval and storage
+in the vault.
 
 The extension uses the same RW Pass backend and limitations described below for
 the official extension. In particular, matching and site permissions can

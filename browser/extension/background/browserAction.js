@@ -84,7 +84,7 @@ browserAction.generateIconName = async function(iconType) {
     let style = 'colored';
     if (page?.settings?.useMonochromeToolbarIcon) {
         if (page.settings.colorTheme === 'system') {
-            style = await retrieveColorScheme();
+            style = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
         } else {
             style = page.settings.colorTheme;
         }
