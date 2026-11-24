@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'
     show LicenseRegistry, LicenseEntryWithLineBreaks, defaultTargetPlatform;
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'core_bridge.dart';
@@ -2746,6 +2747,7 @@ class _Settings extends StatefulWidget {
 }
 
 class _SettingsState extends State<_Settings> {
+  late final _packageInfo = PackageInfo.fromPlatform();
   late final host = TextEditingController(text: widget.c.sftp['host']);
   late final port = TextEditingController(
     text: (widget.c.sftp['port'] ?? 22).toString(),
@@ -3510,6 +3512,28 @@ class _SettingsState extends State<_Settings> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+              FutureBuilder<PackageInfo>(
+                future: _packageInfo,
+                builder: (context, snapshot) {
+                  final info = snapshot.data;
+                  if (info == null || info.version.isEmpty) {
+                    return const SizedBox.shrink();
+                  }
+                  final build = info.buildNumber;
+                  return Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        build.isEmpty
+                            ? 'RW Pass ${info.version}'
+                            : 'RW Pass ${info.version} (build $build)',
+                        style: const TextStyle(color: muted, fontSize: 12),
+                      ),
+                    ),
+                  );
+                },
+              ),
             ],
           ),
         ),

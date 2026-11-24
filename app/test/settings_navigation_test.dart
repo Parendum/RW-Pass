@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:rw_pass/browser_extension.dart';
 import 'package:rw_pass/main.dart';
 import 'package:rw_pass/vault_controller.dart';
@@ -66,7 +67,16 @@ void main() {
     testWidgets(
       'Desktop settings separate appearance, security, sync and browser at $scale%',
       (tester) async {
+        PackageInfo.setMockInitialValues(
+          appName: 'RW Pass',
+          packageName: 'wang.ruiz.rw_pass',
+          version: '2.7.4',
+          buildNumber: '42',
+          buildSignature: '',
+        );
         await openSettings(tester, size: const Size(1200, 800), scale: scale);
+        final version = find.text('RW Pass 2.7.4 (build 42)').hitTestable();
+        expect(version, findsOneWidget);
         expect(tabLabels(tester), ['General', 'Security', 'Sync', 'Browser']);
         expect(page('general').hitTestable(), findsOneWidget);
         expect(find.text('Interface size'), findsOneWidget);
@@ -96,6 +106,7 @@ void main() {
           findsNothing,
         );
         await chooseTab(tester, 'Browser');
+        expect(version, findsOneWidget);
         expect(page('browser').hitTestable(), findsOneWidget);
         expect(find.text('Allow browser integration'), findsOneWidget);
         expect(

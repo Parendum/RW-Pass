@@ -165,8 +165,9 @@ git fetch --tags origin
 git tag --list 'v*' --sort=-v:refname | head -n 1
 ```
 
-On macOS, select RW Pass in Finder and use **Get Info** to compare the installed
-version. To install a newer tag, check out that tag, build the release and copy
+The installed version appears at the bottom of **Settings**. On macOS, Finder's
+**Get Info** also shows the version. To install a newer tag, check out that tag,
+build the release and copy
 the new `rw_pass.app` to Applications, replacing the previous app:
 
 ```sh
