@@ -3003,35 +3003,35 @@ class _SettingsState extends State<_Settings> {
         ),
       ),
       if (Platform.isLinux || Platform.isWindows)
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFF2D8),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            children: [
-              Text(
-                Platform.isWindows
-                    ? 'Windows Hello checks are enforced by RW Pass; the encrypted secret is protected by your Windows account. Other software running as you may decrypt it. Windows Hello may use PIN, face or fingerprint.'
-                    : 'Linux fingerprint is a convenience feature. The secret is protected by your desktop keyring; fingerprint checks do not hardware-gate access as Apple Keychain does.',
-                style: const TextStyle(fontSize: 12, height: 1.6),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: c.allowWeak,
-                onChanged: (v) => setState(() => c.allowWeak = v),
-                title: Text(
+        Material(
+          color: const Color(0xFFFFF2D8),
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Text(
                   Platform.isWindows
-                      ? 'Allow weaker Windows Hello convenience unlock'
-                      : 'Allow weaker Linux fingerprint unlock',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                      ? 'Windows Hello checks are enforced by RW Pass; the encrypted secret is protected by your Windows account. Other software running as you may decrypt it. Windows Hello may use PIN, face or fingerprint.'
+                      : 'Linux fingerprint is a convenience feature. The secret is protected by your desktop keyring; fingerprint checks do not hardware-gate access as Apple Keychain does.',
+                  style: const TextStyle(fontSize: 12, height: 1.6),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: c.allowWeak,
+                  onChanged: (v) => setState(() => c.allowWeak = v),
+                  title: Text(
+                    Platform.isWindows
+                        ? 'Allow weaker Windows Hello convenience unlock'
+                        : 'Allow weaker Linux fingerprint unlock',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       if (c.hasSavedUnlockSecret)

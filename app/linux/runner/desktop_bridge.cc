@@ -424,6 +424,11 @@ void method_call(FlMethodChannel *, FlMethodCall *call, gpointer data) {
       g_idle_add_full(
           G_PRIORITY_DEFAULT_IDLE,
           [](gpointer app) -> gboolean {
+            // Dispose Flutter views and their renderers while GTK's main loop
+            // is still alive, after the graceful Dart quit has completed.
+            while (GList *windows =
+                       gtk_application_get_windows(GTK_APPLICATION(app)))
+              gtk_widget_destroy(GTK_WIDGET(windows->data));
             g_application_quit(G_APPLICATION(app));
             return G_SOURCE_REMOVE;
           },

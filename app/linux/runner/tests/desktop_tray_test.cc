@@ -367,6 +367,7 @@ static void quit_method() {
   const gint64 start = g_get_monotonic_time();
   g_assert_cmpint(g_application_run(G_APPLICATION(f.app), 0, nullptr), ==, 0);
   g_assert_cmpint(g_get_monotonic_time() - start, <, 1000000);
+  g_assert_null(gtk_application_get_windows(f.app));
 }
 int main(int argc, char **argv) {
   g_test_init(&argc, &argv, nullptr);
