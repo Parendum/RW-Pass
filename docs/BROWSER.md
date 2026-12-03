@@ -23,12 +23,18 @@ Install the bridge without taking over KeePassXC's registration:
 python3 scripts/install-browser-host.py --protocol rw_pass_browser
 ```
 
-In Firefox, open `about:debugging` → **This Firefox** → **Load Temporary
-Add-on**, and select `browser/extension/manifest.json`. Connect the
-extension and approve its pairing in RW Pass. The temporary installation is
-removed when Firefox exits; a signed package is needed for a persistent
-installation. RW Pass Browser requires desktop Firefox 140 or later, which
-shows the add-on's data consent prompt. The extension sends page and form
+In Firefox, open `about:addons`, open the gear menu, and choose **Install
+Add-on From File**. Select the [Mozilla-signed RW Pass Browser 1.10.4.1 XPI](../browser/releases/rw-pass-browser-1.10.4.1.xpi),
+then connect the extension and approve its pairing in RW Pass. This installation
+survives Firefox restarts. The package was signed from source commit `154903c`
+and has a [SHA-256 checksum](../browser/releases/rw-pass-browser-1.10.4.1.xpi.sha256)
+that can be checked with `sha256sum -c` from `browser/releases` on Linux.
+
+For development, use `about:debugging` → **This Firefox** → **Load Temporary
+Add-on** and select `browser/extension/manifest.json`.
+
+RW Pass Browser requires desktop Firefox 140 or later, which shows the add-on's
+data consent prompt. The extension sends page and form
 URLs to the local RW Pass bridge for credential matching. Saving a login
 sends the username and password to the same bridge for approval and storage
 in the vault.
