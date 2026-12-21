@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rw_pass/entry_count_badge.dart';
 import 'package:rw_pass/main.dart';
 import 'package:rw_pass/platform_service.dart';
 import 'package:rw_pass/vault_controller.dart';
@@ -95,15 +97,25 @@ void _desktopTest(
   variant: const TargetPlatformVariant({TargetPlatform.linux}),
 );
 
+class _SlowSyncCore extends FakeCore {
+  final transfer = Completer<dynamic>();
+  @override
+  Future<dynamic> call(String op, [Map<String, dynamic> args = const {}]) {
+    if (op == 'sync') return transfer.future;
+    return super.call(op, args);
+  }
+}
+
 Future<VaultController> _mount(
   WidgetTester tester, {
   Size size = const Size(1200, 800),
+  FakeCore? engine,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  final core = FakeCore()..data = _desktopFixture();
+  final core = (engine ?? FakeCore())..data = _desktopFixture();
   final controller = VaultController(core: core);
   await tester.pumpWidget(RWPassApp(controller: controller));
   await tester.pumpAndSettle();
@@ -140,6 +152,81 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(PlatformService.channel, null);
+  });
+
+  _desktopTest(
+    'Search and selection work during SFTP and filter the download',
+    (tester) async {
+      final core = _SlowSyncCore();
+      final c = await _mount(tester, engine: core);
+      c.configureSftp({
+        'host': 'sftp.invalid',
+        'username': 'test',
+        'remote_path': '/vault.kdbx',
+        'host_key_sha256': 'SHA256:test',
+      }, cachePath: c.vault!.path);
+      final sync = c.synchronize();
+      await tester.pump();
+      expect(c.busy, isTrue);
+      final field = find.widgetWithText(TextField, 'Search entries');
+      await tester.enterText(field, 'Cloud');
+      await tester.pump();
+      expect(_key('entry-one'), findsNothing);
+      await tester.tap(_key('entry-engineering-entry'));
+      await tester.pump();
+      expect(c.selectedId, 'engineering-entry');
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.key_outlined),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      final edits = tester.widgetList<IconButton>(
+        find.widgetWithIcon(IconButton, Icons.edit_outlined),
+      );
+      expect(edits, isNotEmpty);
+      expect(edits.every((button) => button.onPressed == null), isTrue);
+      final remote = _desktopFixture();
+      remote['entries'].add({
+        ...fixture()['entries'][0],
+        'id': 'new',
+        'title': 'Cloud backup',
+      });
+      core.transfer.complete({'state': 'downloaded', 'vault': remote});
+      expect(await sync, isTrue);
+      await tester.pumpAndSettle();
+      expect(_key('entry-new'), findsOneWidget);
+      expect(_key('entry-engineering-entry'), findsOneWidget);
+      expect(_key('entry-one'), findsNothing);
+      expect(tester.widget<TextField>(field).controller!.text, 'Cloud');
+    },
+  );
+
+  _desktopTest('Unlock restores the visible filter only for the same vault', (
+    tester,
+  ) async {
+    final core = FakeCore();
+    final c = await _mount(tester, engine: core);
+    final path = c.vault!.path;
+    final field = find.widgetWithText(TextField, 'Search entries');
+    await tester.enterText(field, 'Cloud');
+    await tester.pumpAndSettle();
+    await c.lock();
+    await tester.pumpAndSettle();
+    expect(find.text('Cloud'), findsNothing);
+    expect(await c.unlock(path, 'test'), isTrue);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, 'Cloud');
+    expect(_key('entry-engineering-entry'), findsOneWidget);
+    expect(_key('entry-one'), findsNothing);
+    await c.lock();
+    core.data['path'] = '/tmp/other.kdbx';
+    expect(await c.unlock('/tmp/other.kdbx', 'test'), isTrue);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(_key('entry-one'), findsOneWidget);
   });
 
   for (final size in [const Size(650, 460), const Size(1200, 800)]) {
@@ -290,6 +377,36 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  _desktopTest(
+    'Tree badges align and count direct entries independently of search',
+    (tester) async {
+      final c = await _mount(tester);
+      final badges = find.byType(EntryCountBadge);
+      expect(tester.widgetList<EntryCountBadge>(badges).map((b) => b.count), [
+        16,
+        12,
+        1,
+        1,
+        1,
+        1,
+      ]);
+      final edge = tester.getRect(_key('desktop-tree')).right;
+      for (var i = 0; i < 6; i++) {
+        expect(tester.getRect(badges.at(i)).right, closeTo(edge - 12, 1));
+      }
+      await tester.enterText(find.byType(TextField).first, 'Cloud');
+      await tester.pumpAndSettle();
+      expect(c.filteredEntries, hasLength(1));
+      expect(tester.widget<EntryCountBadge>(badges.first).count, 16);
+      await tester.tap(badges.at(1));
+      await tester.pumpAndSettle();
+      expect(c.groupId, 'root');
+      expect(c.filteredEntries, hasLength(12));
+      expect(tester.widget<EntryCountBadge>(badges.at(1)).selected, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   _desktopTest('Recursive group disclosure and selection filter entries', (
     tester,

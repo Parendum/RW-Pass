@@ -4,7 +4,7 @@
 
 ## C ABI
 
-`char *rw_call(const char *request_json)` and `void rw_free(char *response)`; output is UTF-8 JSON `{"ok":true,"data":...}` or `{"ok":false,"error":"message","code":"stable_code"}`. Catch panics at boundary. One process-wide unlocked vault. Dart calls on a persistent worker isolate, never blocks the UI. library: librw_pass_core.so / librw_pass_core.dylib / rw_pass_core.dll; iOS statically linked process symbols.
+`char *rw_call(const char *request_json)` and `void rw_free(char *response)`; output is UTF-8 JSON `{"ok":true,"data":...}` or `{"ok":false,"error":"message","code":"stable_code"}`. Catch panics at boundary. One process-wide unlocked vault. Dart uses a persistent isolate for local calls and a separate isolate for SFTP. The core releases the vault mutex during network I/O so browser lookups can continue. library: librw_pass_core.so / librw_pass_core.dylib / rw_pass_core.dll; iOS statically linked process symbols.
 
 Requests have `op` plus parameters:
 - `create`: path,password,name -> vault
@@ -12,14 +12,14 @@ Requests have `op` plus parameters:
 - `lock`: no args -> null
 - `status`: -> {unlocked:bool,path?:string}
 - `list`: -> vault {name,path,groups:[{id,name,parent_id?}],entries:[entry]}
-- `save`: -> vault
+- `save`: -> vault, or `{session_id}` with `for_sync:true`
 - `save_as`: path -> vault (new file only; switches the active path)
 - `upsert_entry`: entry:{id?:string,group_id?:string,title,username,password,url,notes} -> vault
 - `delete_entry`: id -> vault
 - `create_group`: name,parent_id? -> vault
 - `generate`: legacy length/uppercase/lowercase/digits/symbols, or password character-group rules, or passphrase word count/separator/case -> {password,entropy_bits,quality,characters}; available while locked. See CORE.md for the full request contract.
 - `sftp_probe`: config -> {fingerprint:string}; probe ONLY, never trust implicitly
-- `sync`: config,cache_path -> {state:string,...}; conflict fails without losing either copy
+- `sync`: config,cache_path,session_id? -> {state:string,...}; conflict fails without losing either copy
 - `sftp_download`: config,cache_path -> {state:string,...}; must not overwrite local changes
 
 SFTP config {host,port:22,username,password?,private_key_path?,private_key_passphrase?,remote_path,host_key_sha256}. Host fingerprint must be explicitly accepted in UI and pinned; reject changed keys. Sync keeps encrypted KDBX cache and base remote hash metadata, performs hash-based conflict detection and atomic replacements. No plaintext secrets in metadata. Entries above are minimum fields; preserve all additional fields/history/attachments from opened KDBX files.

@@ -17,6 +17,7 @@ import 'desktop_window_service.dart';
 import 'saved_biometric_unlock_dialog.dart';
 import 'desktop_scale.dart';
 import 'desktop_vault.dart';
+import 'entry_count_badge.dart';
 import 'password_generator.dart';
 import 'password_text_style.dart';
 import 'otp_widgets.dart';
@@ -144,7 +145,7 @@ class VaultHome extends StatefulWidget {
 class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
   late final VaultController c;
   late final BrowserBridge browser;
-  final search = TextEditingController();
+  late final TextEditingController search;
   late final OfficialBrowserService officialBrowser;
   Object? _browserBinding;
   Future<void> _browserLifecycle = Future<void>.value();
@@ -157,6 +158,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     c = widget.controller ?? VaultController(core: NativeVaultCore());
+    search = TextEditingController(text: c.query);
     browser = widget.browserBridge ?? BrowserBridge();
     officialBrowser = OfficialBrowserService(c, onWriteFailure: _message);
     desktopWindow = DesktopWindowService(
@@ -173,6 +175,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
 
   void _changed() {
     if (!mounted) return;
+    if (search.text != c.query) search.text = c.query;
     if (_desktopCloseToTray != c.closeToTray) {
       _desktopCloseToTray = c.closeToTray;
       unawaited(desktopWindow.configure(closeToTray: c.closeToTray));
@@ -1508,7 +1511,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
     return 'All entries';
   }
 
-  Widget _sidebar() => Container(
+  Widget _sidebar() => Ink(
     color: const Color(0xFFEEF2ED),
     padding: const EdgeInsets.fromLTRB(12, 24, 12, 16),
     child: Column(
@@ -1587,8 +1590,8 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
     child: ListTile(
       dense: true,
       minLeadingWidth: 20,
-      horizontalTitleGap: 10,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      horizontalTitleGap: 6,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       selected: c.groupId == id && c.query.isEmpty,
       selectedTileColor: const Color(0xFFDCE8DE),
@@ -1601,28 +1604,38 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
               size: 19,
               color: c.groupId == id ? teal : muted,
             ),
-      trailing: id == null
-          ? null
-          : PopupMenuButton<String>(
-              tooltip: 'Group actions',
-              iconSize: 17,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 28, height: 36),
-              onSelected: (action) {
-                c.selectGroup(id);
-                _manageGroup(action);
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(
-                  value: 'rename',
-                  child: Text('Rename group'),
-                ),
-                const PopupMenuItem(
-                  value: 'delete',
-                  child: Text('Delete group'),
-                ),
-              ],
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (id != null)
+            SizedBox(
+              width: 32,
+              child: PopupMenuButton<String>(
+                tooltip: 'Group actions',
+                iconSize: 17,
+                padding: EdgeInsets.zero,
+                onSelected: (action) {
+                  c.selectGroup(id);
+                  _manageGroup(action);
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'rename',
+                    child: Text('Rename group'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Text('Delete group'),
+                  ),
+                ],
+              ),
             ),
+          EntryCountBadge(
+            c.vault!.entryCount(id),
+            selected: c.groupId == id && c.query.isEmpty,
+          ),
+        ],
+      ),
       title: Text(
         name,
         maxLines: 1,
@@ -1729,7 +1742,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
               IconButton(
                 tooltip: 'Copy one-time code',
                 icon: const Icon(Icons.timer_outlined, color: teal),
-                onPressed: c.busy ? null : () => _copyOtp(entry),
+                onPressed: c.readsBlocked ? null : () => _copyOtp(entry),
               ),
             if (!desktop)
               const Icon(Icons.chevron_right_rounded, size: 19, color: muted),
@@ -2047,7 +2060,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
 
   Future<void> _copyOtp(VaultEntry entry, {int? expectedSession}) async {
     final session = expectedSession ?? c.sessionRevision;
-    if (c.busy || !c.ownsEntrySession(entry.id, session)) return;
+    if (c.readsBlocked || !c.ownsEntrySession(entry.id, session)) return;
     if (!entry.otpValid) return _setupOtp(entry);
     try {
       await c.copyOtp(entry.id, session);
@@ -2063,7 +2076,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
 
   Future<void> _showOtp(VaultEntry entry) async {
     final session = c.sessionRevision;
-    if (c.busy || !c.ownsEntrySession(entry.id, session)) return;
+    if (c.readsBlocked || !c.ownsEntrySession(entry.id, session)) return;
     await showDialog<void>(
       context: context,
       builder: (context) => _otpDialogTheme(

@@ -168,11 +168,19 @@ void main() {
       'Single entry center drop saves and stays in source view at $zoom%',
       (tester) async {
         final (core, c) = await mount(tester, zoom: zoom);
+        Finder count(String id, int value) => find.descendant(
+          of: key('group-$id'),
+          matching: find.text('$value'),
+        );
+        expect(count('work', 6), findsOneWidget);
+        expect(count('personal', 0), findsOneWidget);
         final gesture = await hover(tester, 1, 'personal');
         expect(key('entry-drop-inside-personal'), findsOneWidget);
         await gesture.up();
         await tester.pumpAndSettle();
         expect(core.inGroup('personal'), ['entry-1']);
+        expect(count('work', 5), findsOneWidget);
+        expect(count('personal', 1), findsOneWidget);
         expect(core.requests.where((r) => r == 'move_entries').length, 1);
         expect(core.requests.where((r) => r == 'save').length, 1);
         expect(c.groupId, 'work');

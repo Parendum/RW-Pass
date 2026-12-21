@@ -1,6 +1,6 @@
 # RW Pass Rust core
 
-The core provides real KeePass database operations and SFTP synchronization through a synchronous C ABI. Call it on a persistent background worker. The process holds one unlocked vault; a mutex serializes operations. It never writes decrypted XML, JSON credential exports or plaintext database backups.
+The core provides real KeePass database operations and SFTP synchronization through a synchronous C ABI. Flutter uses separate workers for local operations and SFTP. A mutex protects the single unlocked vault in the process. It never writes decrypted XML, JSON credential exports or plaintext database backups.
 
 ## Build and verify
 
@@ -29,7 +29,7 @@ Input: UTF-8 JSON with `op`. Output: `{"ok":true,"data":...}` or `{"ok":false,"c
 | `browser_cancel` | — | Invalidates all pending browser approvals; also usable while locked |
 | `status` | — | `{unlocked,path?,dirty?}` |
 | `lock` | optional `discard:true` | Clears active vault; rejects unsaved edits by default |
-| `save` | — | Atomically saves active vault after on-disk hash verification |
+| `save` | optional `for_sync:true` | Atomically saves the active vault after on-disk hash verification. Returns only `{session_id}` when preparing a sync. |
 | `save_as` | `path` | Saves encrypted active state to a **new** file, never overwrites; switches active path and clears dirty state |
 | `upsert_entry` | `entry:{id?,group_id?,title?,username?,password?,url?,notes?}` | Creates or edits in memory; omitted fields retain existing values |
 | `delete_entry` | `id` | Deletes in memory and records KeePass deletion tombstone |
@@ -48,7 +48,7 @@ Input: UTF-8 JSON with `op`. Output: `{"ok":true,"data":...}` or `{"ok":false,"c
 | `sftp_probe` | `config` | `{fingerprint,trusted:false}`; no authentication or file access |
 | `sftp_key_ensure` | absolute application-private `directory` | Creates/reuses app SSH identity; `{public_key,fingerprint}` only; usable while locked |
 | `sftp_download` | `config`, `cache_path` | Downloads encrypted KDBX if safe; `{state,hash,cache_path}` |
-| `sync` | `config`, `cache_path` | Saves local edits first, synchronizes, returns `{state,hash,cache_path,vault}` |
+| `sync` | `config`, `cache_path`, optional `session_id` | Saves local edits first, synchronizes, returns `{state,hash,cache_path,vault}` |
 
 `upsert_entry`, entry deletion and group operations require an explicit `save`. Vault responses include `dirty`, `name`, absolute `path`, `groups:[{id,name,parent_id,icon_id,custom_icon_uuid}]` and entries containing the standard fields plus `history_count`, `attachment_count`, `icon_id` and `custom_icon_uuid`. UUIDs stay stable. `group_id:null` explicitly selects root, including when editing; an omitted `group_id` retains an existing entry's group. For new entries both missing and null use root. Updates touch only supplied standard fields, retain all other custom fields and append the previous entry version to KeePass history. Edited standard fields are held as protected KeePass values.
 
@@ -324,6 +324,15 @@ and endpoint snapshot. Lock/dispose/rebinding cancels pending work; connection
 changes are refused during an active transfer. Stale transfer results cannot
 update another session. A successful local unlock/save remains successful when
 the later sync fails.
+
+During SSH connection and transfer, Rust keeps the file locks and releases the
+vault mutex. Browser lookups and local search use the unlocked local data.
+Flutter keeps writes disabled and sends the session ID returned by
+`save(for_sync:true)` to bind the queued transfer to that unlock. Rust rechecks
+the session, path, dirty state and local hash before applying the result.
+A download invalidates pending browser approvals and refreshes the filtered
+view. Uploads and unchanged results leave the current view intact. Search text
+stays in memory for the same vault across lock and unlock.
 
 Automatic failures and missing connection credentials/host pins are shown as a
 persistent, dismissible notice with Retry sync and Sync settings actions. There

@@ -71,6 +71,8 @@ fn entry_size(entry: &keepass::db::EntryRef<'_>) -> u64 {
 }
 
 pub struct Vault {
+    // A reopen of the same path must not inherit a pending SFTP transfer.
+    pub session_id: Uuid,
     pub db: Database,
     pub path: PathBuf,
     key: DatabaseKey,
@@ -134,6 +136,7 @@ impl Vault {
             key,
             disk_hash: storage::hash(&bytes),
             dirty: false,
+            session_id: Uuid::new_v4(),
             browser: Default::default(),
         })
     }
@@ -164,6 +167,7 @@ impl Vault {
             key,
             disk_hash: String::new(),
             dirty: true,
+            session_id: Uuid::new_v4(),
             browser: Default::default(),
         };
         let _guard = storage::lock(&vault.path)?;

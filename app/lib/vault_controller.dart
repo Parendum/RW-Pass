@@ -63,6 +63,13 @@ class VaultController extends ChangeNotifier {
   int _syncGeneration = 0;
   Future<bool>? _syncFuture;
   _SftpSyncContext? _activeSyncContext;
+
+  // Sync still excludes writes, but the current local vault remains readable.
+  bool get readsBlocked {
+    final sync = _activeSyncContext;
+    return busy && (sync == null || !_ownsSyncContext(sync));
+  }
+
   String? sftpVaultPath;
   bool get hasSftpConnection =>
       vault != null &&
@@ -74,7 +81,9 @@ class VaultController extends ChangeNotifier {
       ].every((key) => (sftp[key]?.toString().trim() ?? '').isNotEmpty);
   String? selectedId;
   String? groupId;
-  String query = '';
+  String _query = '';
+  String? _queryPath;
+  String get query => vault?.path == _queryPath ? _query : '';
   int lockMinutes = 5;
   bool backgroundLock = true;
   bool closeToTray = true;
@@ -465,6 +474,8 @@ class VaultController extends ChangeNotifier {
   Future<void> accept(dynamic data, {int? epoch}) async {
     if (_disposed || (epoch != null && epoch != _epoch)) return;
     if (vault?.path != data['path']) syncState = 'SFTP vault';
+    if (_queryPath != data['path']) _query = '';
+    _queryPath = data['path'];
     vault = Vault(Map<String, dynamic>.from(data));
     lastPath = vault!.path;
     if (currentKeyFile != null) {
@@ -722,7 +733,6 @@ class VaultController extends ChangeNotifier {
     vault = null;
     selectedId = null;
     groupId = null;
-    query = '';
     sftp.remove('password');
     sftp.remove('private_key_passphrase');
     notifyListeners();
@@ -821,13 +831,14 @@ class VaultController extends ChangeNotifier {
   void selectGroup(String? id) {
     groupId = id;
     selectedId = null;
-    query = '';
+    _query = '';
     touch();
     notifyListeners();
   }
 
   void search(String value) {
-    query = value;
+    _queryPath = vault?.path;
+    _query = value;
     touch();
     notifyListeners();
   }
@@ -1616,7 +1627,7 @@ class VaultController extends ChangeNotifier {
             ? 'Checking for newer changes on SFTP…'
             : 'Syncing vault with SFTP…';
         notifyListeners();
-        await core.call('save');
+        final saved = await core.call('save', {'for_sync': true});
         if (!_ownsSyncContext(captured)) return;
         final resolved = await resolveSftpConfig(captured.config);
         dynamic result;
@@ -1626,6 +1637,8 @@ class VaultController extends ChangeNotifier {
           result = await core.call('sync', {
             'config': resolved,
             'cache_path': captured.path,
+            if (saved is Map && saved['session_id'] != null)
+              'session_id': saved['session_id'],
           });
         } finally {
           resolved.clear();
@@ -1634,17 +1647,21 @@ class VaultController extends ChangeNotifier {
           await _shieldStaleSync(captured);
           return;
         }
-        final data = result['vault'] is Map
-            ? result['vault']
-            : await core.call('list');
-        if (!_ownsSyncContext(captured)) {
-          await _shieldStaleSync(captured);
-          return;
-        }
-        await accept(data, epoch: captured.epoch);
-        if (!_ownsSyncContext(captured)) {
-          await _shieldStaleSync(captured);
-          return;
+        // Keep ongoing fills bound to the same snapshot if SFTP didn't
+        // change its contents. A download must invalidate old approvals.
+        if (result['state'] != 'unchanged' && result['state'] != 'uploaded') {
+          final data = result['vault'] is Map
+              ? result['vault']
+              : await core.call('list');
+          if (!_ownsSyncContext(captured)) {
+            await _shieldStaleSync(captured);
+            return;
+          }
+          await accept(data, epoch: captured.epoch);
+          if (!_ownsSyncContext(captured)) {
+            await _shieldStaleSync(captured);
+            return;
+          }
         }
         syncState = switch (result['state']?.toString()) {
           'downloaded' => 'Updated from SFTP',

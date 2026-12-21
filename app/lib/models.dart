@@ -118,7 +118,18 @@ class Vault {
       }).toList(),
     );
   }
-  Vault._(this.name, this.path, this.groups, this.entries);
+  Vault._(this.name, this.path, this.groups, this.entries) {
+    // Count once per snapshot, using the same direct membership as group selection.
+    for (final entry in entries) {
+      final id = entry.groupId;
+      if (id != null) _groupCounts[id] = (_groupCounts[id] ?? 0) + 1;
+    }
+  }
+
+  final _groupCounts = <String, int>{};
+  int entryCount(String? groupId) =>
+      groupId == null ? entries.length : _groupCounts[groupId] ?? 0;
+
   final String name;
   final String path;
   final List<VaultGroup> groups;

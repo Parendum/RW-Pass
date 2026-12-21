@@ -50,6 +50,7 @@ class BrowserCore implements VaultCore {
     'action': 'get-totp',
     'totp': '123456',
   };
+  String syncState = 'unchanged';
   Completer<dynamic>? delayedRequest;
   Completer<dynamic>? delayedComplete;
   Map<String, dynamic> metadata() => {
@@ -89,6 +90,7 @@ class BrowserCore implements VaultCore {
                 : {'success': 'false', 'errorCode': 6, 'error': 'Denied'},
           };
     }
+    if (op == 'sync') return {'state': syncState, 'vault': data};
     if (op == 'list') return data;
     if (op == 'status') return {'unlocked': true, 'dirty': false};
     return null;
@@ -500,6 +502,45 @@ void main() {
       expect(core.calls.map((call) => call.$1), ['browser_request']);
     },
   );
+
+  for (final outcome in ['unchanged', 'uploaded', 'downloaded']) {
+    test('Pending login lookup across an SFTP $outcome result', () async {
+      final (c, service, core) = await serviceFixture();
+      await c.accept(core.data);
+      c.configureSftp({
+        'host': 'sftp.invalid',
+        'username': 'tester',
+        'remote_path': '/vault.kdbx',
+        'host_key_sha256': 'SHA256:test',
+      }, cachePath: c.vault!.path);
+      core.syncState = outcome;
+      core.delayedRequest = Completer<dynamic>();
+      final response = service.handle(
+        protocol,
+        association: identity,
+        approve: (_) async => fail('Unexpected approval'),
+      );
+      expect(await c.synchronize(), isTrue);
+      core.delayedRequest!.complete({
+        'response': {'success': 'true'},
+      });
+      if (outcome == 'downloaded') {
+        await expectLater(
+          response,
+          throwsA(
+            isA<BrowserRequestError>().having(
+              (error) => error.code,
+              'code',
+              'request_cancelled',
+            ),
+          ),
+        );
+      } else {
+        expect((await response)['success'], 'true');
+        expect(core.calls.any((call) => call.$1 == 'browser_cancel'), isFalse);
+      }
+    });
+  }
 
   test(
     'busy vault status polling never queues a core request or approval',

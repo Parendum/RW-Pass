@@ -9,6 +9,7 @@ import 'vault_icon.dart';
 import 'password_text_style.dart';
 import 'otp_widgets.dart';
 import 'entry_columns.dart';
+import 'entry_count_badge.dart';
 import 'entry_column_chooser.dart';
 
 class DesktopVault extends StatefulWidget {
@@ -167,7 +168,7 @@ class _DesktopVaultState extends State<DesktopVault> {
   }
 
   void _entryPointerDown(VaultEntry entry, PointerDownEvent event) {
-    if (event.buttons != kPrimaryButton || c.busy) return;
+    if (event.buttons != kPrimaryButton || c.readsBlocked) return;
     _tableFocus.requestFocus();
     _collapseOnClick = null;
     _selectEntry(
@@ -515,12 +516,19 @@ class _DesktopVaultState extends State<DesktopVault> {
       ),
     ),
   );
-  Widget button(IconData icon, String tooltip, VoidCallback? run) => SizedBox(
+  Widget button(
+    IconData icon,
+    String tooltip,
+    VoidCallback? run, {
+    bool readOnly = false,
+  }) => SizedBox(
     width: 30,
     height: 30,
     child: IconButton(
       tooltip: tooltip,
-      onPressed: c.busy && tooltip != 'Lock vault' ? null : run,
+      onPressed: (readOnly ? c.readsBlocked : c.busy) && tooltip != 'Lock vault'
+          ? null
+          : run,
       icon: Icon(icon, size: 18),
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints.tightFor(width: 30, height: 30),
@@ -666,17 +674,20 @@ class _DesktopVaultState extends State<DesktopVault> {
                           Icons.person_outline,
                           'Copy username',
                           e == null ? null : () => widget.onCopy(e.username),
+                          readOnly: true,
                         ),
                         button(
                           Icons.key_outlined,
                           'Copy password',
                           e == null ? null : () => widget.onCopy(e.password),
+                          readOnly: true,
                         ),
                         if (widget.onCopyOtp != null)
                           button(
                             Icons.access_time,
                             'Copy TOTP (Ctrl+T)',
                             e == null ? null : () => widget.onCopyOtp!(e),
+                            readOnly: e?.otpValid == true,
                           ),
                         button(
                           Icons.password_outlined,
@@ -1005,7 +1016,7 @@ class _DesktopVaultState extends State<DesktopVault> {
       final content = treeItem(
         key: ValueKey('group-${group.id}'),
         title: group.name,
-        selected: c.groupId == group.id,
+        groupId: group.id,
         depth: row.depth + 1,
         icon: VaultIcon(
           iconId: group.iconId,
@@ -1145,7 +1156,7 @@ class _DesktopVaultState extends State<DesktopVault> {
             children: [
               treeItem(
                 title: 'All entries',
-                selected: c.groupId == null,
+                groupId: null,
                 icon: const Icon(
                   Icons.storage_outlined,
                   size: 17,
@@ -1166,7 +1177,7 @@ class _DesktopVaultState extends State<DesktopVault> {
   Widget treeItem({
     Key? key,
     required String title,
-    required bool selected,
+    required String? groupId,
     required Widget icon,
     required VoidCallback tap,
     int depth = 0,
@@ -1179,22 +1190,27 @@ class _DesktopVaultState extends State<DesktopVault> {
         ? null
         : (details) => contextMenu(details.globalPosition),
     child: Material(
-      color: selected ? selection : Colors.transparent,
+      color: c.groupId == groupId ? selection : Colors.transparent,
       child: InkWell(
         onTap: tap,
         child: SizedBox(
           height: 29,
           child: LayoutBuilder(
             builder: (context, box) {
+              // Preserve room for the name and badge in a narrow tree.
+              final available = math.max(5.0, box.maxWidth - 116);
               final indentation = math.min(
-                5 + depth * 13.0,
-                math.max(5.0, box.maxWidth - 90),
+                5 + depth * (available / 4).clamp(5.0, 13.0),
+                available,
               );
               return Padding(
-                padding: EdgeInsets.only(left: indentation, right: 8),
+                padding: EdgeInsets.only(left: indentation, right: 12),
                 child: Row(
                   children: [
-                    SizedBox(width: 18, child: toggle),
+                    SizedBox(
+                      width: depth == 0 && box.maxWidth < 160 ? 8 : 18,
+                      child: toggle,
+                    ),
                     icon,
                     const SizedBox(width: 6),
                     Expanded(
@@ -1204,6 +1220,11 @@ class _DesktopVaultState extends State<DesktopVault> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 12),
                       ),
+                    ),
+                    const SizedBox(width: 6),
+                    EntryCountBadge(
+                      c.vault!.entryCount(groupId),
+                      selected: c.groupId == groupId,
                     ),
                   ],
                 ),
@@ -1806,7 +1827,7 @@ class _DesktopVaultState extends State<DesktopVault> {
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onDoubleTap: () {
-          if (!c.busy) {
+          if (!c.readsBlocked) {
             _selectEntry(entry);
             widget.onCopyOtp?.call(entry);
           }
@@ -2024,12 +2045,12 @@ class _DesktopVaultState extends State<DesktopVault> {
 
   void _copySelectedOtp() {
     final entry = _singleEntry;
-    if (entry != null && !c.busy) widget.onCopyOtp?.call(entry);
+    if (entry != null && !c.readsBlocked) widget.onCopyOtp?.call(entry);
   }
 
   void _showSelectedOtp() {
     final entry = _singleEntry;
-    if (entry != null && entry.otpValid && !c.busy) {
+    if (entry != null && entry.otpValid && !c.readsBlocked) {
       widget.onShowOtp?.call(entry);
     }
   }
@@ -2055,17 +2076,19 @@ class _DesktopVaultState extends State<DesktopVault> {
   ];
 
   Future<void> entryMenu(VaultEntry e, Offset point) async {
-    if (c.busy || _entrySelection.length != 1) return;
+    if (c.readsBlocked || _entrySelection.length != 1) return;
+    final snapshot = c.vault;
+    final readOnly = c.busy;
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final localPoint = overlay.globalToLocal(point);
     final actions = [
-      _Action('Edit entry', () => widget.onEdit(e)),
+      if (!readOnly) _Action('Edit entry', () => widget.onEdit(e)),
       _Action('Copy username', () => widget.onCopy(e.username)),
       _Action('Copy password', () => widget.onCopy(e.password)),
       _Action('Copy URL', () => widget.onCopy(e.url)),
-      ..._otpActions(e),
-      _Action('Delete entry', () => widget.onDelete(e)),
+      if (!readOnly) ..._otpActions(e),
+      if (!readOnly) _Action('Delete entry', () => widget.onDelete(e)),
     ];
     final result = await showMenu<_Action>(
       context: context,
@@ -2087,7 +2110,11 @@ class _DesktopVaultState extends State<DesktopVault> {
           ),
       ],
     );
-    if (mounted && c.vault != null && !c.busy) result?.run?.call();
+    if (mounted &&
+        identical(snapshot, c.vault) &&
+        (readOnly ? !c.readsBlocked : !c.busy)) {
+      result?.run?.call();
+    }
   }
 
   Future<void> groupMenu(VaultGroup group, Offset point) async {
@@ -2238,7 +2265,7 @@ class _DesktopVaultState extends State<DesktopVault> {
                           property('Path', groupPath(group?.id)),
                           property(
                             'Entries',
-                            '${c.vault!.entries.where((entry) => group == null || entry.groupId == group.id).length}',
+                            '${c.vault!.entryCount(group?.id)}',
                           ),
                         ]
                       : [
@@ -2260,6 +2287,7 @@ class _DesktopVaultState extends State<DesktopVault> {
                                   : Icons.visibility_outlined,
                               _reveal ? 'Hide password' : 'Show password',
                               () => setState(() => _reveal = !_reveal),
+                              readOnly: true,
                             ),
                           ),
                           if (e.hasOtp)
@@ -2352,6 +2380,7 @@ class _DesktopVaultState extends State<DesktopVault> {
             Icons.content_copy_outlined,
             'Copy ${label.toLowerCase()}',
             copy,
+            readOnly: true,
           ),
       ],
     ),

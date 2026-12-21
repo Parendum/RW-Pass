@@ -14,11 +14,21 @@ use serde_json::{json, Value};
 use std::{
     ffi::{c_char, CStr, CString},
     panic::{catch_unwind, AssertUnwindSafe},
-    sync::{Mutex, OnceLock},
+    sync::{Mutex, MutexGuard},
 };
 use vault::{required, Vault};
 use zeroize::Zeroize;
-static STATE: OnceLock<Mutex<Option<Vault>>> = OnceLock::new();
+static STATE: Mutex<Option<Vault>> = Mutex::new(None);
+
+fn lock_state(state: &Mutex<Option<Vault>>) -> Result<MutexGuard<'_, Option<Vault>>> {
+    state.lock().map_err(|_| {
+        Error::new(
+            "internal_error",
+            "Vault state unavailable after an internal error; restart RW Pass",
+        )
+    })
+}
+
 fn clean_replace(slot: &mut Option<Vault>, request: &Value) -> Result<()> {
     if slot.as_ref().is_some_and(|v| v.dirty)
         && !request
@@ -47,12 +57,13 @@ fn dispatch(request: &Value) -> Result<Value> {
     if op == "sftp_key_ensure" {
         return ssh_identity::ensure(request);
     }
-    let mut state = STATE.get_or_init(|| Mutex::new(None)).lock().map_err(|_| {
-        Error::new(
-            "internal_error",
-            "Vault state unavailable after an internal error; restart RW Pass",
-        )
-    })?;
+    if op == "sync" {
+        return sync::synchronize(request, &STATE);
+    }
+    if op == "sftp_download" {
+        return sync::download(request, &STATE);
+    }
+    let mut state = lock_state(&STATE)?;
     if op == "browser_cancel" {
         if let Some(vault) = state.as_mut() {
             vault.browser.pending.clear();
@@ -89,12 +100,6 @@ fn dispatch(request: &Value) -> Result<Value> {
             *state = Some(v);
             return Ok(result);
         }
-        "sftp_download" => {
-            if let Some(vault) = state.as_mut() {
-                vault.browser.pending.clear();
-            }
-            return sync::download(request, state.as_mut());
-        }
         _ => (),
     }
     let v = state
@@ -114,8 +119,6 @@ fn dispatch(request: &Value) -> Result<Value> {
             | "sort_groups"
             | "otp_set"
             | "otp_remove"
-            | "sync"
-            | "sftp_download"
     ) {
         v.browser.pending.clear();
     }
@@ -124,7 +127,14 @@ fn dispatch(request: &Value) -> Result<Value> {
         "browser_connections" => return Ok(browser_connections::list(v)),
         "browser_connection_remove" => browser_connections::remove(v, required(request, "id")?)?,
         "entry_strength" => return v.entry_strength(request),
-        "save" => v.save()?,
+        "save" => {
+            v.save()?;
+            // Bind the queued sync to this unlock without copying credentials
+            // to Dart just to prepare a transfer.
+            if request["for_sync"] == true {
+                return Ok(json!({"session_id":v.session_id.to_string()}));
+            }
+        }
         "save_as" => v.save_as(std::path::Path::new(required(request, "path")?))?,
         "upsert_entry" => v.upsert(
             request
@@ -142,7 +152,6 @@ fn dispatch(request: &Value) -> Result<Value> {
         "otp_code" => return v.otp_code(request),
         "otp_set" => v.otp_set(request)?,
         "otp_remove" => v.otp_remove(request)?,
-        "sync" => return sync::synchronize(request, v),
         _ => return Err(Error::new("unknown_operation", "Unknown operation")),
     }
     Ok(v.json())

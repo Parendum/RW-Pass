@@ -32,9 +32,35 @@ dynamic decodeCoreResponse(String response) {
   return body['data'];
 }
 
-/// A single long-lived isolate owns all native calls. No encryption or network
-/// work runs on the Flutter UI isolate, and native response buffers are freed.
+/// Network calls can wait for an SSH timeout. Keep the vault worker free for
+/// browser lookups, local reads and locking, even during a transfer.
 class NativeVaultCore implements VaultCore {
+  final _vault = _CoreWorker();
+  _CoreWorker? _network;
+
+  @override
+  Future<dynamic> call(
+    String operation, [
+    Map<String, dynamic> args = const {},
+  ]) {
+    if (_vault._closed) {
+      return Future.error(const CoreException('Vault service has closed.'));
+    }
+    final worker = switch (operation) {
+      'sync' || 'sftp_download' || 'sftp_probe' => _network ??= _CoreWorker(),
+      _ => _vault,
+    };
+    return worker.call(operation, args);
+  }
+
+  @override
+  void dispose() {
+    _vault.dispose();
+    _network?.dispose();
+  }
+}
+
+class _CoreWorker implements VaultCore {
   final _pending = <int, Completer<dynamic>>{};
   final _ready = Completer<SendPort>();
   final _receive = ReceivePort();
@@ -42,7 +68,7 @@ class NativeVaultCore implements VaultCore {
   int _next = 0;
   bool _closed = false;
 
-  NativeVaultCore() {
+  _CoreWorker() {
     _receive.listen((dynamic message) {
       if (message is SendPort) {
         _ready.complete(message);
@@ -72,6 +98,7 @@ class NativeVaultCore implements VaultCore {
   ]) async {
     if (_closed) throw const CoreException('Vault service has closed.');
     final port = await _ready.future;
+    if (_closed) throw const CoreException('Vault service has closed.');
     final id = _next++;
     final result = Completer<dynamic>();
     _pending[id] = result;

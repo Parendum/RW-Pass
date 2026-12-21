@@ -44,6 +44,8 @@ class OfficialBrowserService {
   int _generation = 0;
   int _serial = 0;
   int? _owner;
+  bool _readOnly = false;
+  bool get _blocked => _readOnly ? controller.readsBlocked : controller.busy;
   WeakReference<Vault>? _requestingVault;
   ValueNotifier<bool>? _active;
   bool _refreshing = false;
@@ -59,7 +61,6 @@ class OfficialBrowserService {
   bool get _allowed =>
       !_disposed &&
       controller.vault != null &&
-      !controller.busy &&
       controller.browserEnabled &&
       controller.browserExtension.allowsKeePassxc;
 
@@ -67,7 +68,7 @@ class OfficialBrowserService {
     final changed = _context != _currentContext;
     _context = _currentContext;
     if (changed ||
-        (_owner != null && controller.busy) ||
+        (_owner != null && _blocked) ||
         (_owner != null &&
             !_refreshing &&
             !identical(_requestingVault?.target, controller.vault))) {
@@ -96,7 +97,14 @@ class OfficialBrowserService {
     Map<String, dynamic>? association,
     required BrowserApprover approve,
   }) async {
-    if (controller.busy) {
+    final readOnly = const {
+      'get-databasehash',
+      'test-associate',
+      'get-logins',
+      'get-database-groups',
+      'get-totp',
+    }.contains(request['action']);
+    if (readOnly ? controller.readsBlocked : controller.busy) {
       throw const BrowserRequestError(
         'browser_busy',
         'RW Pass is completing another vault operation. Try again shortly.',
@@ -121,6 +129,7 @@ class OfficialBrowserService {
     final groups = List<VaultGroup>.unmodifiable(controller.vault!.groups);
     final session = controller.sessionRevision;
     _owner = owner;
+    _readOnly = readOnly;
     _requestingVault = vault;
     final active = ValueNotifier(true);
     _active = active;
@@ -140,6 +149,7 @@ class OfficialBrowserService {
     active.addListener(clearInputs);
     bool valid({bool afterRefresh = false}) =>
         _allowed &&
+        !_blocked &&
         active.value &&
         generation == _generation &&
         owner == _owner &&

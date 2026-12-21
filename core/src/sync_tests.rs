@@ -51,6 +51,7 @@ struct Shared {
     attrs: HashMap<String, FileAttributes>,
     deleted_backups: Vec<String>,
     verified: bool,
+    on_read: Option<Box<dyn FnOnce() + Send>>,
 }
 impl Shared {
     fn after_publish(&mut self, path: &str) -> std::result::Result<(), StatusCode> {
@@ -309,6 +310,9 @@ impl russh_sftp::server::Handler for SftpHandler {
         len: u32,
     ) -> std::result::Result<Data, Self::Error> {
         let mut shared = self.data.lock().unwrap();
+        if let Some(on_read) = shared.on_read.take() {
+            on_read();
+        }
         if shared.published && path == REMOTE {
             shared.verified = true;
         }
@@ -696,6 +700,50 @@ fn failed_partial_uploads_backups_and_renames_preserve_remote_original() {
 }
 
 #[test]
+fn transfer_cannot_update_a_reopened_vault_even_at_the_same_path() {
+    let server = TestServer::start();
+    server.reset(Fault::None);
+    let cfg = server.config();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("local.kdbx");
+    std::fs::write(&path, ORIGINAL).unwrap();
+    save_meta(&path, &cfg, &storage::hash(ORIGINAL)).unwrap();
+    let open = json!({"path":path,"password":"demopass"});
+    let vault = Vault::open(&open).unwrap();
+    let request = json!({"cache_path":path,"session_id":vault.session_id.to_string(),"config":{
+        "host":cfg.host,"port":cfg.port,"username":cfg.username,
+        "password":cfg.password,"remote_path":cfg.remote_path,"host_key_sha256":cfg.host_key_sha256
+    }});
+    let remote = vault.encode().unwrap();
+    let state = Arc::new(Mutex::new(Some(vault)));
+    let reopened = Vault::open(&open).unwrap();
+    let new_session = reopened.session_id;
+    {
+        let state = state.clone();
+        let mut data = server.data.lock().unwrap();
+        data.files.insert(REMOTE.into(), remote);
+        data.on_read = Some(Box::new(move || {
+            // The server is still handling the read. The vault mutex must be free.
+            *state.try_lock().unwrap() = Some(reopened);
+        }));
+    }
+    assert_eq!(synchronize(&request, &state).unwrap_err().code, "conflict");
+    assert_eq!(
+        state.lock().unwrap().as_ref().unwrap().session_id,
+        new_session
+    );
+    assert_eq!(storage::read(&path).unwrap(), ORIGINAL);
+    assert_eq!(
+        metadata(&path, &cfg).unwrap().unwrap().base_hash,
+        storage::hash(ORIGINAL)
+    );
+    // A queued request belonging to the old unlock must also fail before SSH.
+    let attempts = server.data.lock().unwrap().password_attempts;
+    assert_eq!(synchronize(&request, &state).unwrap_err().code, "conflict");
+    assert_eq!(server.data.lock().unwrap().password_attempts, attempts);
+}
+
+#[test]
 fn upload_completed_before_metadata_failure_can_be_retried_safely() {
     let server = TestServer::start();
     server.reset(Fault::None);
@@ -717,10 +765,11 @@ fn upload_completed_before_metadata_failure_can_be_retried_safely() {
         "host":cfg.host,"port":cfg.port,"username":cfg.username,
         "password":cfg.password,"remote_path":cfg.remote_path,"host_key_sha256":cfg.host_key_sha256
     }});
-    let result = synchronize(&request, &mut vault);
+    let state = Mutex::new(Some(vault));
+    let result = synchronize(&request, &state);
     assert!(result.is_err());
     assert!(
-        !vault.dirty,
+        !state.lock().unwrap().as_ref().unwrap().dirty,
         "local changes must already be saved before network"
     );
     assert_eq!(
@@ -729,13 +778,10 @@ fn upload_completed_before_metadata_failure_can_be_retried_safely() {
     );
     std::fs::remove_dir(&metadata_path).unwrap();
     server.data.lock().unwrap().metadata_failure = None;
-    assert_eq!(
-        synchronize(&request, &mut vault).unwrap()["state"],
-        "unchanged"
-    );
+    assert_eq!(synchronize(&request, &state).unwrap()["state"], "unchanged");
     assert_eq!(
         metadata(&path, &cfg).unwrap().unwrap().base_hash,
-        vault.disk_hash
+        state.lock().unwrap().as_ref().unwrap().disk_hash
     );
 }
 
@@ -746,7 +792,7 @@ fn corrupt_download_preserves_active_vault_and_locked_cache_recovery_copy() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("cached.kdbx");
     std::fs::write(&path, ORIGINAL).unwrap();
-    let mut vault = Vault::open(&json!({"path":path,"password":"demopass"})).unwrap();
+    let vault = Vault::open(&json!({"path":path,"password":"demopass"})).unwrap();
     let cfg = server.config();
     save_meta(&path, &cfg, &storage::hash(ORIGINAL)).unwrap();
     let request = json!({"cache_path":path,"config":{
@@ -761,11 +807,13 @@ fn corrupt_download_preserves_active_vault_and_locked_cache_recovery_copy() {
         .files
         .insert(REMOTE.into(), damaged.clone());
     let old_meta = storage::read(&storage::sidecar(&path, ".rwpass-sync.json")).unwrap();
+    let state = Mutex::new(Some(vault));
     assert_eq!(
-        download(&request, Some(&mut vault)).unwrap_err().code,
+        download(&request, &state).unwrap_err().code,
         "unlock_failed"
     );
     assert_eq!(storage::read(&path).unwrap(), ORIGINAL);
+    let vault = state.into_inner().unwrap().unwrap();
     assert_eq!(vault.disk_hash, storage::hash(ORIGINAL));
     assert_eq!(
         storage::read(&storage::sidecar(&path, ".rwpass-sync.json")).unwrap(),
@@ -773,7 +821,7 @@ fn corrupt_download_preserves_active_vault_and_locked_cache_recovery_copy() {
     );
     // Locked download cannot authenticate bytes, but must retain the only known
     // good encrypted copy so a corrupt remote does not make it unrecoverable.
-    download(&request, None).unwrap();
+    download(&request, &Mutex::new(None)).unwrap();
     assert_eq!(storage::read(&path).unwrap(), damaged);
     let backups: Vec<_> = std::fs::read_dir(dir.path())
         .unwrap()
@@ -890,7 +938,8 @@ fn publication_must_be_confirmed_before_advancing_sync_baseline() {
             "host":cfg.host,"port":cfg.port,"username":cfg.username,
             "password":cfg.password,"remote_path":cfg.remote_path,"host_key_sha256":cfg.host_key_sha256
         }});
-        let error = synchronize(&request, &mut vault).unwrap_err();
+        let state = Mutex::new(Some(vault));
+        let error = synchronize(&request, &state).unwrap_err();
         assert_eq!(
             error.code,
             match fault {
@@ -901,7 +950,7 @@ fn publication_must_be_confirmed_before_advancing_sync_baseline() {
             "{fault:?}"
         );
         assert_eq!(storage::read(&path).unwrap(), local_before);
-        assert!(!vault.dirty);
+        assert!(!state.lock().unwrap().as_ref().unwrap().dirty);
         assert_eq!(
             storage::read(&storage::sidecar(&path, ".rwpass-sync.json")).unwrap(),
             meta_before
@@ -926,10 +975,7 @@ fn publication_must_be_confirmed_before_advancing_sync_baseline() {
         // by comparison, not an unconditional re-upload/rollback of the target.
         if matches!(fault, Fault::PublishedRead | Fault::RenameReplyFailure) {
             server.data.lock().unwrap().fault = Fault::None;
-            assert_eq!(
-                synchronize(&request, &mut vault).unwrap()["state"],
-                "unchanged"
-            );
+            assert_eq!(synchronize(&request, &state).unwrap()["state"], "unchanged");
             assert_eq!(
                 metadata(&path, &cfg).unwrap().unwrap().base_hash,
                 storage::hash(&local_before)
@@ -1200,7 +1246,8 @@ fn cleanup_failure_is_a_warning_after_successful_sync_and_baseline_advances() {
             "host":cfg.host,"port":cfg.port,"username":cfg.username,"password":cfg.password,
             "remote_path":cfg.remote_path,"host_key_sha256":cfg.host_key_sha256
         }});
-        let response = synchronize(&request, &mut vault).unwrap();
+        let state = Mutex::new(Some(vault));
+        let response = synchronize(&request, &state).unwrap();
         assert_eq!(response["state"], "uploaded");
         assert!(response["backup_warning"]
             .as_str()
@@ -1212,10 +1259,7 @@ fn cleanup_failure_is_a_warning_after_successful_sync_and_baseline_advances() {
             metadata(&path, &cfg).unwrap().unwrap().base_hash,
             storage::hash(&bytes)
         );
-        assert_eq!(
-            synchronize(&request, &mut vault).unwrap()["state"],
-            "unchanged"
-        );
+        assert_eq!(synchronize(&request, &state).unwrap()["state"], "unchanged");
         assert!(server.data.lock().unwrap().deleted_backups.is_empty());
     }
 }

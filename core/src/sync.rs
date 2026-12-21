@@ -672,7 +672,21 @@ pub fn probe(request: &Value) -> Result<Value> {
         Ok(json!({"fingerprint":fingerprint,"trusted":false}))
     })
 }
-pub fn synchronize(request: &Value, vault: &mut Vault) -> Result<Value> {
+fn session_changed() -> Error {
+    Error::new("conflict", "Vault session changed during synchronization")
+}
+
+pub fn synchronize(request: &Value, state: &Mutex<Option<Vault>>) -> Result<Value> {
+    let mut guard = crate::lock_state(state)?;
+    let vault = guard
+        .as_mut()
+        .ok_or_else(|| Error::new("locked", "Unlock a vault first"))?;
+    if let Some(expected) = request.get("session_id") {
+        if expected != &vault.session_id.to_string() {
+            return Err(session_changed());
+        }
+    }
+    vault.browser.pending.clear();
     let cfg = Config::parse(request)?;
     cfg.validate_pin()?;
     let cache = storage::resolve(Path::new(required(request, "cache_path")?))?;
@@ -699,7 +713,12 @@ pub fn synchronize(request: &Value, vault: &mut Vault) -> Result<Value> {
             "Cache has changes not present in the active vault; both copies retained",
         ));
     }
-    let (state, remote_bytes, base, backup_warning) = run(async {
+    // Keep the advisory file locks, but let the UI and browser use the open
+    // vault while SSH waits. Only encrypted bytes leave the critical section.
+    let session_id = vault.session_id;
+    let path = vault.path.clone();
+    drop(guard);
+    let (outcome, remote_bytes, base, backup_warning) = run(async {
         let (_ssh, s, atomic, fsync) = session(&cfg).await?;
         let remote = read_remote(&s, &cfg.remote_path).await?;
         let remote_hash = remote.as_ref().map(|b| storage::hash(b));
@@ -721,6 +740,16 @@ pub fn synchronize(request: &Value, vault: &mut Vault) -> Result<Value> {
             Decision::Download => Ok(("downloaded", remote, remote_hash.unwrap(), None)),
         }
     })?;
+    let mut guard = crate::lock_state(state)?;
+    let vault = guard.as_mut().ok_or_else(session_changed)?;
+    if vault.session_id != session_id
+        || vault.path != path
+        || vault.dirty
+        || vault.disk_hash != local
+    {
+        return Err(session_changed());
+    }
+    storage::check_hash(&path, &local)?;
     if let Some(bytes) = remote_bytes {
         vault.replace_from_encrypted(&bytes)?;
     }
@@ -740,13 +769,18 @@ pub fn synchronize(request: &Value, vault: &mut Vault) -> Result<Value> {
     }
     save_meta(&cache, &cfg, &base)?;
     Ok(
-        json!({"state":state,"hash":base,"cache_path":cache,"vault":vault.json(),"backup_warning":backup_warning}),
+        json!({"state":outcome,"hash":base,"cache_path":cache,"vault":vault.json(),"backup_warning":backup_warning}),
     )
 }
-pub fn download(request: &Value, mut vault: Option<&mut Vault>) -> Result<Value> {
+pub fn download(request: &Value, state: &Mutex<Option<Vault>>) -> Result<Value> {
+    let mut guard = crate::lock_state(state)?;
+    let session_id = guard.as_ref().map(|v| v.session_id);
+    if let Some(vault) = guard.as_mut() {
+        vault.browser.pending.clear();
+    }
     let cfg = Config::parse(request)?;
     cfg.validate_pin()?;
-    if vault.as_ref().is_some_and(|v| v.dirty) {
+    if guard.as_ref().is_some_and(|v| v.dirty) {
         return Err(Error::new(
             "dirty_vault",
             "Save local changes before downloading",
@@ -762,6 +796,7 @@ pub fn download(request: &Value, mut vault: Option<&mut Vault>) -> Result<Value>
             "Local cache has unsynchronized changes or no baseline. Both copies retained.",
         ));
     }
+    drop(guard);
     let bytes = run(async {
         let (_ssh, s, _, _) = session(&cfg).await?;
         read_remote(&s, &cfg.remote_path)
@@ -777,7 +812,12 @@ pub fn download(request: &Value, mut vault: Option<&mut Vault>) -> Result<Value>
             "Local cache changed during download; both copies retained",
         ));
     }
-    if let Some(v) = vault.as_mut().filter(|v| v.path == cache) {
+    let mut guard = crate::lock_state(state)?;
+    if guard.as_ref().map(|v| v.session_id) != session_id || guard.as_ref().is_some_and(|v| v.dirty)
+    {
+        return Err(session_changed());
+    }
+    if let Some(v) = guard.as_mut().filter(|v| v.path == cache) {
         storage::check_hash(&v.path, &v.disk_hash)?;
         v.replace_from_encrypted(&bytes)?;
     } else {
