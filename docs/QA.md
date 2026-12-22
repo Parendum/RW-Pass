@@ -51,6 +51,54 @@ for the test, then stop it with Ctrl+C. The loopback page blocks form submission
 6. Confirm the Chrome host allows only the intended ID, Firefox still has
    its own registration, and the Safari resources and signed XPI are unchanged.
 
+## Chrome Web Store package
+
+Follow [Parendum's release procedure](CHROME_WEB_STORE.md). The release script
+exports committed files only. To test a working tree before committing, use
+`python3 scripts/package-chromium.py --store` instead. For each candidate,
+extract the upload into a fresh directory, separate from the development
+build. On macOS or Linux run the following from the repository root.
+
+```sh
+python3 -B -m unittest discover -s browser/host/tests
+./scripts/prepare-chrome-store.sh
+version=$(python3 -c 'import json; print(json.load(open("browser/extension/manifest.json"))["version"])')
+out="$PWD/artifacts/chrome-store"
+archive="rw-pass-browser-$version.zip"
+(cd "$out" && shasum -a 256 -c "$archive.sha256")
+candidate=$(mktemp -d "$out/check.XXXXXX")
+python3 -m zipfile -e "$out/$archive" "$candidate"
+node integration/chromium/worker.cjs "$candidate"
+node integration/chromium/popup.cjs "$candidate"
+```
+
+For the native test above set `RW_PASS_CHROMIUM_DIR="$candidate"` instead of
+the development path. Build the release host with
+`cargo build --release --locked --manifest-path browser/host/Cargo.toml` first.
+The test uses the real local host and core with a simulated Chrome API.
+
+For listing screenshots and a separate real Chromium UI check, use a test-only
+Playwright install outside the upload. These commands start fresh profiles,
+intercept the synthetic site locally and substitute two sample matches in the
+test worker. The extension's actual content scripts display and fill them.
+The test aborts if the profile has a live bridge.
+
+```sh
+tools="$PWD/artifacts/cws-tools"
+npm install --prefix "$tools" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+export PLAYWRIGHT_BROWSERS_PATH="$tools/browsers"
+"$tools/node_modules/.bin/playwright" install chromium --no-shell
+NODE_PATH="$tools/node_modules" node integration/chromium/store.cjs "$candidate"
+```
+
+Inspect all four 1280 × 800 PNGs in `artifacts/chrome-store/` before uploading.
+Verify that the field icon, open account selector and filled form are visible
+and contain only test data. Follow the [review instructions](../browser/chromium/store/review.md)
+on a clean machine with the real store ID before submission. Verify the store
+registration contains just that ID and repeat after installation from the
+unlisted link. Check that copying version info works on a click and that the
+optional password-saving setting prompts for permission.
+
 ## Automated checks
 
 From the repository root:

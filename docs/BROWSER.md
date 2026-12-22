@@ -16,6 +16,14 @@ extension ID. The development public key in `browser/chromium/development-key.tx
 identifies an unpacked build. A store release must use the store's assigned
 identity and a matching native host registration.
 
+### Chrome Web Store
+
+The [Parendum release guide](CHROME_WEB_STORE.md) covers the unlisted package,
+store ID, bridge registration and migration. Once published, follow the shared
+listing link and choose **Add to Chrome**. Install the store bridge for your OS
+account, disable the unpacked copy and follow steps 2–4 below in each profile.
+Chrome manages store updates. The following unpacked procedure is for development.
+
 ### On another computer or operating system account
 
 Install [RW Pass for desktop](DEVELOPMENT.md), Python 3.8+ and Rust with Cargo.

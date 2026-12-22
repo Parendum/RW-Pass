@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage an unpacked MV3 build, leaving the Firefox and Safari sources intact."""
+"""Build an unpacked Chromium extension or a Chrome Web Store upload."""
 import argparse
 import base64
 import hashlib
@@ -28,12 +28,13 @@ def replace(path, old, new):
     path.write_text(text.replace(old, new), encoding='utf-8')
 
 
-def stage(out):
+def stage(out, *, store=False):
     manifest = json.loads((SOURCE / 'manifest.json').read_text(encoding='utf-8'))
     manifest.pop('browser_specific_settings')
     manifest['manifest_version'] = 3
     manifest['minimum_chrome_version'] = '105'
-    manifest['key'] = (CHROMIUM / 'development-key.txt').read_text(encoding='utf-8').strip()
+    if not store:
+        manifest['key'] = (CHROMIUM / 'development-key.txt').read_text(encoding='utf-8').strip()
     manifest['action'] = manifest.pop('browser_action')
     manifest['icons'] = {str(n): 'icons/rw-pass.png' for n in (16, 32, 48, 128)}
     manifest['action']['default_icon'] = 'icons/rw-pass-colored-normal.png'
@@ -139,8 +140,11 @@ def stage(out):
     }""")
     worker = 'importScripts(' + ',\n    '.join(map(json.dumps, scripts)) + ');\n'
     (out / 'worker.js').write_text(worker + (CHROMIUM / 'worker.js').read_text(encoding='utf-8'), encoding='utf-8')
+    if store:
+        from chrome_store import prepare
+        prepare(out, CHROMIUM / 'store', manifest, replace)
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
-    return development_id(manifest['key'])
+    return manifest['version'] if store else development_id(manifest['key'])
 
 
 def package(destination):
@@ -163,10 +167,19 @@ def package(destination):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('destination', type=Path, nargs='?', default=ROOT / 'artifacts/chromium/extension')
+    parser.add_argument('destination', type=Path, nargs='?', help='Unpacked output directory')
+    parser.add_argument('--store', action='store_true',
+                        help='Build the upload ZIP and listing assets under artifacts/chrome-store')
     parser.add_argument('--install', choices=['chrome', 'chromium', 'edge', 'brave'],
                         help='Also build and register the native bridge for this browser only')
     args = parser.parse_args()
+    if args.store:
+        if args.install or args.destination:
+            parser.error('--store cannot install or overwrite an unpacked build')
+        from chrome_store import release
+        release(ROOT / 'artifacts/chrome-store', stage)
+        sys.exit(0)
+    args.destination = args.destination or ROOT / 'artifacts/chromium/extension'
     extension_id = package(args.destination)
     if args.install:
         subprocess.run([sys.executable, str(ROOT / 'scripts/install-browser-host.py'),

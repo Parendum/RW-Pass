@@ -8,6 +8,7 @@ and [QA](QA.md) for platform acceptance checks.
 - [macOS and iOS builds](#macos-and-ios)
 - [Update the Mac app and browser integration](#update-rw-pass-and-its-firefox-bridge-on-macos)
 - [Future macOS DMG release](#macos-dmg-release)
+- [Chrome Web Store release under Parendum](CHROME_WEB_STORE.md)
 - [Desktop versioning](#track-desktop-versions)
 - [Linux](#linux) and [Android and Windows](#android-and-windows)
 - [Project layout](#project-layout) and [tests](#test)
@@ -151,6 +152,9 @@ extension and helper. Firefox keeps its own signed XPI and host registration.
    an upgrade, checking that Safari sees the updated extension and the existing
    pairing works. Verify all advertised architectures. Publish the exact tested
    DMG with its SHA-256 checksum and matching source tag.
+   For Chrome distribution, also register the native bridge for the verified
+   [Chrome Web Store ID](CHROME_WEB_STORE.md#first-draft-and-bridge) and test
+   the unlisted installation without Developer mode.
 
 The Mac App Store is an alternative distribution route. It uses App Store
 distribution signing and App Review, with equivalent checks during submission.

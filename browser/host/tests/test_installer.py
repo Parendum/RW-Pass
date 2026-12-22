@@ -104,6 +104,33 @@ class InstallerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.install(platform='darwin')
 
+    def test_store_registration_is_explicit_and_scoped_to_chrome(self):
+        self.args.protocol = 'rw_pass_browser'
+        self.args.chromium_target = 'chrome'
+        self.args.chrome_store_id = 'b' * 32
+        self.args.chrome_id = None
+        store = 'chrome-extension://' + 'b' * 32 + '/'
+        dev = 'chrome-extension://' + 'a' * 32 + '/'
+        for platform in ('darwin', 'linux', 'win32'):
+            for extra, expected in [(None, [store]), ('a' * 32, [store, dev]), ('b' * 32, [store])]:
+                self.args.chrome_id = extra
+                registrations, manifests = installer.registration_plan(
+                    self.args, self.home, platform, self.folder)
+                registration, = registrations
+                self.assertIn('chrome', registration['path'].lower())
+                raw = (manifests[registration['value']] if platform == 'win32'
+                       else registration['contents'])
+                self.assertEqual(json.loads(raw)['allowed_origins'], expected)
+        for target in (None, 'edge', 'chromium', 'brave'):
+            self.args.chromium_target = target
+            with self.assertRaises(ValueError):
+                self.install()
+        self.args.chromium_target = 'chrome'
+        self.args.chrome_store_id = '*'
+        with self.assertRaises(ValueError):
+            self.install()
+        self.assertFalse(self.folder.exists())
+
     def test_fork_edge_on_windows_only(self):
         self.args.protocol = 'rw_pass_browser'
         self.args.chromium_target = 'edge'

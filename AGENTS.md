@@ -15,3 +15,7 @@ Refresh that bridge after rebuilding the app.
 
 For a future distribution release, follow the
 [macOS DMG checklist](docs/DEVELOPMENT.md#macos-dmg-release).
+
+For Chrome Web Store releases, follow the [Parendum checklist](docs/CHROME_WEB_STORE.md).
+Build from committed sources with `./scripts/prepare-chrome-store.sh`. Keep the
+store item **Unlisted** and use its assigned ID for the native bridge.

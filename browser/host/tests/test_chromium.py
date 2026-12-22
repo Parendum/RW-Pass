@@ -1,8 +1,14 @@
-"""Regression checks for the unpacked RW Pass Browser build."""
+"""Regression checks for development and Chrome Web Store builds."""
 import importlib.util
 import json
 from pathlib import Path
+import hashlib
+import shutil
+import struct
+import subprocess
+import sys
 import tempfile
+from zipfile import ZipFile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -47,6 +53,56 @@ class ChromiumBuild(unittest.TestCase):
             self.assertNotIn('window.matchMedia', (out / 'background/browserAction.js').read_text(encoding='utf-8'))
             self.assertNotIn('await initListeners()', (out / 'background/init.js').read_text(encoding='utf-8'))
             self.assertLess(worker.index('initListeners();'), worker.index('const ready ='))
+
+    def test_store_upload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path in ('browser/extension', 'browser/chromium'):
+                shutil.copytree(ROOT / path, root / path)
+            (root / 'browser/chromium/development-key.txt').unlink()
+            (root / 'scripts').mkdir()
+            for script in ('package-chromium.py', 'chrome_store.py'):
+                shutil.copyfile(ROOT / 'scripts' / script, root / 'scripts' / script)
+            cmd = [sys.executable, str(root / 'scripts/package-chromium.py'), '--store']
+            subprocess.run(cmd, check=True, capture_output=True)
+            out = root / 'artifacts/chrome-store'
+            archive, = out.glob('*.zip')
+            original = archive.read_bytes()
+            self.assertEqual(archive.with_suffix('.zip.sha256').read_text().split()[0],
+                             hashlib.sha256(original).hexdigest())
+            (out / 'unrelated.js').write_text('must not ship')
+            subprocess.run(cmd, check=True, capture_output=True)
+            self.assertEqual(archive.read_bytes(), original)
+            with ZipFile(archive) as package:
+                self.assertIsNone(package.testzip())
+                manifest = json.loads(package.read('manifest.json'))
+                self.assertEqual(manifest['manifest_version'], 3)
+                self.assertFalse({'key', 'update_url', 'homepage_url'} & manifest.keys())
+                self.assertEqual(set(manifest['permissions']), {
+                    'nativeMessaging', 'contextMenus', 'notifications', 'storage',
+                    'webNavigation', 'webRequest', 'webRequestAuthProvider', 'alarms'})
+                self.assertEqual(manifest['host_permissions'], build.HOSTS)
+                self.assertEqual(manifest['optional_permissions'], ['privacy'])
+                self.assertIn("connect-src 'none'", manifest['content_security_policy']['extension_pages'])
+                self.assertEqual(package.read('privacy.html'), (out / 'privacy.html').read_bytes())
+                icon = package.read(manifest['icons']['128'])
+                self.assertEqual(struct.unpack('>II', icon[16:24]), (128, 128))
+                self.assertEqual(icon, (out / 'store-128.png').read_bytes())
+                for file in ('help.html', 'worker.js', 'LICENSE', 'UPSTREAM.md'):
+                    self.assertIn(file, package.namelist())
+                for name in package.namelist():
+                    self.assertNotIn(Path(name).suffix, {'.py', '.key', '.kdbx', '.zip'})
+                    self.assertNotIn(name, ['unrelated.js', 'development-key.txt'])
+                    if name.endswith('.html'):
+                        self.assertNotIn(b'github.com/iruizr7', package.read(name))
+                    if name.endswith('messages.json'):
+                        message = json.loads(package.read(name))['extensionDescription']['message']
+                        self.assertLessEqual(len(message), 132)
+                self.assertNotIn(b'browser.cookies', package.read('background/page.js'))
+                self.assertNotIn(b'new WebSocket', package.read('background/client.js'))
+                self.assertNotIn(b'fetch(', package.read('background/keepass.js'))
+            for flags in (['--install', 'chrome'], [str(root / 'extension')]):
+                self.assertEqual(subprocess.run(cmd + flags, capture_output=True).returncode, 2)
 
     def test_reject_foreign_destination(self):
         with tempfile.TemporaryDirectory() as tmp:
