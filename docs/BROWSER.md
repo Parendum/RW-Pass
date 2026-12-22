@@ -7,6 +7,66 @@ not combine RW Pass with a simultaneously connected KeePassXC desktop database.
 Firefox and Chromium-based browsers require a separate native host registration.
 Safari uses the extension and helper embedded in the signed macOS app.
 
+## Chromium
+
+RW Pass Browser for Chromium uses the same content scripts, popup and native
+protocol as the Firefox build. Its Manifest V3 package has a separate service
+worker and a stable development ID. The installer authorizes exactly that
+extension ID. The development public key in `browser/chromium/development-key.txt`
+identifies an unpacked build. A store release must use the store's assigned
+identity and a matching native host registration.
+
+### On another computer or operating system account
+
+Install [RW Pass for desktop](DEVELOPMENT.md), Python 3.8+ and Rust with Cargo.
+From an up-to-date checkout, run this once as the user who runs Chrome. It
+creates the unpacked extension, builds the native host and registers the
+extension ID for Google Chrome only.
+
+```sh
+python3 scripts/package-chromium.py --install chrome
+```
+
+On Windows use `py -3` in place of `python3`. The bridge and the extension
+both need to be on the new machine. Keep the unpacked directory in place
+and writable only by trusted users. For a build without registration, omit
+`--install chrome`.
+
+### In each Chrome profile
+
+Profiles under the same operating system account can reuse the installed
+bridge and the same unpacked directory. Repeat the following steps in each
+profile, using a distinct connection name such as **Chrome Work**.
+
+1. In `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**
+   and select `artifacts/chromium/extension`. Leave that directory in place.
+   Chrome may disable unpacked extensions if Developer mode is turned off.
+2. Open RW Pass, enable **Settings → Browser → Allow browser integration**,
+   select **RW Pass Browser** or **Both** and open the intended vault.
+3. Choose **Connect** in the RW Pass Browser popup and approve a distinct name
+   in RW Pass. Each vault needs its own pairing. A paired extension can receive
+   matching credentials while that vault is open.
+4. Reopen the popup. Confirm it shows the connection name. Refresh login
+   pages that were open before installation.
+
+### Updates and other browsers
+
+Update the checkout, rerun the install command, click **Reload** on the
+extension card in each profile and refresh open login tabs. Verify the ID
+matches the one printed by the script. Existing pairings should be retained.
+
+The isolated target option leaves Firefox and the official KeePassXC host
+registration alone. Use `chromium`, `edge` or `brave` in place of `chrome` for
+their respective per-user locations on macOS and Linux. Windows supports
+Chrome, Chromium and Edge. Validate each browser separately. The app must
+already be running. The extension supports HTTP and HTTPS pages. It leaves
+passkeys to the browser. The backend limitations under RW Pass Browser apply.
+
+See the [Chromium checks](QA.md#chromium-browser-extension) and Chrome's
+[unpacked extension instructions](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world),
+[extension ID documentation](https://developer.chrome.com/docs/extensions/reference/manifest/key)
+and [native messaging registration](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging).
+
 ## Safari on macOS
 
 This first Safari build is for local testing. Use a disposable vault and a

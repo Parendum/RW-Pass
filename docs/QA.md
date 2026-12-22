@@ -6,6 +6,51 @@ ignored `.local-notes/` directory; generated logs and screenshots belong in
 `artifacts/`. Test with disposable vaults and isolated application/browser profiles.
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for repository content guidelines.
 
+## Chromium browser extension
+
+Build and [load the unpacked extension](BROWSER.md#chromium). Verify the installer
+and generated files from the repository root. To exercise a desktop build on macOS,
+use a disposable profile and a fresh vault path.
+
+```sh
+python3 -B -m unittest discover -s browser/host/tests
+node integration/chromium/worker.cjs
+node integration/chromium/popup.cjs
+python3 integration/chromium/fixture.py \
+  app/build/macos/Build/Products/Release/rw_pass.app/Contents/Frameworks/librw_pass_core.dylib
+```
+
+The Node check exercises synchronous worker startup, cold messages, disconnect,
+alarm recovery and bounded retries with a simulated port. To additionally test
+pairing, saving, matching, reconnecting and locking with the actual native
+host and KDBX engine, run this in another terminal from the repository root.
+This test uses a separate temporary HOME and a simulated browser API.
+
+```sh
+export RW_PASS_CHROMIUM_DIR="$PWD/artifacts/chromium/extension"
+export RW_PASS_CORE_LIBRARY="$PWD/app/build/macos/Build/Products/Release/rw_pass.app/Contents/Frameworks/librw_pass_core.dylib"
+(cd app && flutter test --no-pub test/chromium_browser_native_test.dart)
+```
+
+The Python fixture creates `artifacts/chromium/Chrome-QA.kdbx` with the public test
+password `Chromium-Test-Only-42`. Use `--vault` with a new filename for repeat
+runs. Never add real secrets to this file. Keep the fixture process running
+for the test, then stop it with Ctrl+C. The loopback page blocks form submission.
+
+1. Open that test vault in RW Pass. In Chrome, visit `http://127.0.0.1:48657/`,
+   choose **Connect** in the popup and approve only the named test vault.
+2. Select the synthetic login. Verify **PASS - test login filled**. Click the
+   TOTP icon and approve the request for the local test origin. Verify
+   **PASS - six digits**. This checks field filling, not the mathematical value.
+3. Use `http://localhost:48657/` as a negative control. No entry should match.
+4. Reload the extension and the first page. Fill via the in-field icon without
+   pairing again. Lock RW Pass. The popup should report the locked state and
+   stop offering matches. Already filled web fields belong to the page.
+5. Choose **Reopen database** from Chrome. Verify the native dialog appears,
+   cancel once, then unlock and check that suggestions resume.
+6. Confirm the Chrome host allows only the intended ID, Firefox still has
+   its own registration, and the Safari resources and signed XPI are unchanged.
+
 ## Automated checks
 
 From the repository root:

@@ -80,6 +80,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_fork_uses_its_own_windows_firefox_registration(self):
         registry = FakeRegistry()
+        self.args.chrome_id = None
         self.args.protocol = 'rw_pass_browser'
         self.install(platform='win32', registry=registry)
         key = rf'Software\Mozilla\NativeMessagingHosts\{installer.FORK}'
@@ -87,6 +88,31 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(manifest['allowed_extensions'], [installer.FORK_FIREFOX])
         self.assertTrue(manifest['path'].endswith('keepassxc-wrapper.exe'))
         self.assertEqual(len(registry.values), 1)
+
+    def test_chrome_only_fork_targets_exact_extension_and_preserves_firefox(self):
+        self.args.protocol = 'rw_pass_browser'
+        self.args.chromium_target = 'chrome'
+        self.install(platform='darwin')
+        files = list(self.home.rglob('*.json'))
+        expected = self.home / 'Library/Application Support/Google/Chrome/NativeMessagingHosts'
+        self.assertEqual(files, [expected / (installer.FORK + '.json')])
+        manifest = json.loads(files[0].read_text())
+        self.assertEqual(manifest['allowed_origins'], ['chrome-extension://' + 'a' * 32 + '/'])
+        self.assertEqual(manifest['path'], str(self.folder / 'keepassxc-wrapper'))
+        self.assertNotIn('allowed_extensions', manifest)
+        self.args.chrome_id = None
+        with self.assertRaises(ValueError):
+            self.install(platform='darwin')
+
+    def test_fork_edge_on_windows_only(self):
+        self.args.protocol = 'rw_pass_browser'
+        self.args.chromium_target = 'edge'
+        registry = FakeRegistry()
+        self.install(platform='win32', registry=registry)
+        key = rf'Software\Microsoft\Edge\NativeMessagingHosts\{installer.FORK}'
+        self.assertEqual(list(registry.values), [key])
+        manifest = json.loads(Path(registry.values[key]['value']).read_text())
+        self.assertEqual(manifest['allowed_origins'], ['chrome-extension://' + 'a' * 32 + '/'])
 
     def test_explicit_takeover_backup_repeated_install_and_exact_restore(self):
         original = self.original()

@@ -94,6 +94,12 @@ The app build updates the Safari extension and its helper. The host installer
 updates the separate Firefox bridge. Restart Firefox so it uses the new
 executable. Check the app version at the bottom of **Settings**.
 
+For an installed [Chromium development build](BROWSER.md#chromium), run
+`python3 scripts/package-chromium.py` after updating the shared extension
+or Chromium adapter. Reload RW Pass Browser in Chrome and refresh open login
+tabs. The Chrome and Firefox host registrations point to the same executable.
+Reload Chrome's extension after updating that executable as well.
+
 On first use, [install the signed RW Pass Browser XPI](BROWSER.md#rw-pass-browser)
 from `browser/releases/`. In **Settings → Browser**, enable **Allow browser
 integration** and select **RW Pass Browser**. Unlock the vault, click **Connect**

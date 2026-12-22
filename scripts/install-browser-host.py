@@ -155,9 +155,15 @@ def registration_plan(args, home, platform, folder, config=None):
     official_binary = folder / ('keepassxc-wrapper' + suffix)
     registrations = []
     manifests = {}
+    target = getattr(args, 'chromium_target', None)
+    if target and (args.protocol != 'rw_pass_browser' or not args.chrome_id):
+        raise ValueError('--chromium-target requires --protocol rw_pass_browser and --chrome-id')
+    browsers = ('chrome', 'chromium', 'edge', 'brave')
+    if target == 'brave' and platform == 'win32':
+        raise ValueError('Brave registration on Windows is not configured')
     for name, binary, firefox_id, chrome_ids in [
         (OWN, own_binary, 'rw-pass@ruiz.wang', [args.chrome_id] if args.chrome_id else []),
-        (FORK, official_binary, FORK_FIREFOX, []),
+        (FORK, official_binary, FORK_FIREFOX, [args.chrome_id] if args.chrome_id else []),
         (OFFICIAL, official_binary, OFFICIAL_FIREFOX,
          [OFFICIAL_CHROME] + ([args.keepassxc_chrome_id] if args.keepassxc_chrome_id else [])),
     ]:
@@ -174,22 +180,28 @@ def registration_plan(args, home, platform, folder, config=None):
         if platform == 'win32':
             prefix = {OFFICIAL: 'keepassxc', FORK: 'rw-pass-browser', OWN: 'rw-pass'}[name]
             firefox_file = folder / f'{prefix}-firefox-host.json'
-            manifests[str(firefox_file)] = encoded(firefox)
-            registrations.append(dict(kind='registry', path=rf'Software\Mozilla\NativeMessagingHosts\{name}',
-                                      value=str(firefox_file), official=name == OFFICIAL))
+            if not target:
+                manifests[str(firefox_file)] = encoded(firefox)
+                registrations.append(dict(kind='registry', path=rf'Software\Mozilla\NativeMessagingHosts\{name}',
+                                          value=str(firefox_file), official=name == OFFICIAL))
             if chrome_ids:
-                chromium_file = folder / f'{prefix}-chromium-host.json'
+                chromium_file = folder / f"{prefix}-{target or 'chromium'}-host.json"
                 manifests[str(chromium_file)] = encoded(chromium)
-                for browser in (r'Google\Chrome', 'Chromium', r'Microsoft\Edge'):
+                for kind, browser in zip(browsers, (r'Google\Chrome', 'Chromium', r'Microsoft\Edge')):
+                    if target and target != kind:
+                        continue
                     registrations.append(dict(kind='registry', path=rf'Software\{browser}\NativeMessagingHosts\{name}',
                                               value=str(chromium_file), official=name == OFFICIAL))
         else:
             firefox_dir, chromium_dirs = locations(home, platform, config)
-            registrations.append(dict(kind='file', path=str(firefox_dir / (name + '.json')),
-                                      contents=encoded(firefox), official=name == OFFICIAL,
-                                      executable=str(binary)))
+            if not target:
+                registrations.append(dict(kind='file', path=str(firefox_dir / (name + '.json')),
+                                          contents=encoded(firefox), official=name == OFFICIAL,
+                                          executable=str(binary)))
             if chrome_ids:
-                for directory in chromium_dirs:
+                for kind, directory in zip(browsers, chromium_dirs):
+                    if target and target != kind:
+                        continue
                     registrations.append(dict(kind='file', path=str(directory / (name + '.json')),
                                               contents=encoded(chromium), official=name == OFFICIAL,
                                               executable=str(binary)))
@@ -325,6 +337,8 @@ def restore(folder, registry=None, dry_run=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--chrome-id', help='ID of the unpacked RW Pass Chromium extension')
+    parser.add_argument('--chromium-target', choices=['chrome', 'chromium', 'edge', 'brave'],
+                        help='Register only this browser for RW Pass Browser, leaving Firefox untouched')
     parser.add_argument('--protocol', choices=['rw_pass', 'rw_pass_browser', 'keepassxc', 'both'], default='rw_pass')
     parser.add_argument('--keepassxc-chrome-id', help='Optional explicitly trusted unpacked official extension ID')
     parser.add_argument('--takeover-keepassxc', action='store_true', help='Back up and replace existing KeePassXC registrations')
