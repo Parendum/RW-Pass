@@ -150,6 +150,37 @@ For a first manual macOS smoke test:
 
 For an SFTP server on your home or office network, allow RW Pass local-network access when Apple asks. If previously denied, enable it in the system's Privacy & Security settings before retrying the connection.
 
+#### Update RW Pass and its Firefox bridge on macOS
+
+For a local build tracking `origin/master`, quit RW Pass from the menu bar
+using **Quit**. Closing the window can leave the old version running.
+From the repository root, check the current branch and local changes with
+`git status -sb`. On `master`, run the following commands together to update
+the checkout, build the release, refresh the native bridge and open the app.
+
+```sh
+git pull --ff-only &&
+  ./scripts/build-macos.sh --release &&
+  python3 scripts/install-browser-host.py --protocol rw_pass_browser &&
+  open app/build/macos/Build/Products/Release/rw_pass.app
+```
+
+The app build does not update the separately installed bridge. Restart Firefox
+after updating the bridge so it uses the new executable. Check the app version
+at the bottom of **Settings**.
+
+On first use, [install the signed RW Pass Browser XPI](docs/BROWSER.md#rw-pass-browser)
+from `browser/releases/`. In **Settings → Browser**, enable **Allow browser
+integration** and select **RW Pass Browser**. Unlock the vault, click **Connect**
+in the extension and approve the named connection in RW Pass. App updates
+keep the installed extension. Install a new XPI when the extension itself changes.
+
+To launch the existing release from the repository root without rebuilding, run
+
+```sh
+open app/build/macos/Build/Products/Release/rw_pass.app
+```
+
 ### Track desktop versions
 
 The app version comes from `app/pubspec.yaml`. Git tags such as `v1.0.0`
