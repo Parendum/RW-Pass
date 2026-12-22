@@ -1,0 +1,2 @@
+#include "../Flutter/ephemeral/Flutter-Generated.xcconfig"
+#include? "../../../.local-notes/apple-signing.xcconfig"

@@ -4,12 +4,45 @@ In **Settings → Browser**, enable the connection and choose
 **RW Pass Browser**, **Legacy autofill**, or **Both**. The choice is saved on this device.
 Both enables the two browser protocols against the same unlocked vault; it does
 not combine RW Pass with a simultaneously connected KeePassXC desktop database.
-The native host must be registered once on each desktop.
+Firefox and Chromium-based browsers require a separate native host registration.
+Safari uses the extension and helper embedded in the signed macOS app.
+
+## Safari on macOS
+
+This first Safari build is for local testing. Use a disposable vault and a
+single trusted test site until you have checked filling and locking in Safari.
+
+1. Open the signed RW Pass app. For a local checkout, follow the
+   [macOS build and signing instructions](DEVELOPMENT.md#macos-and-ios).
+2. In RW Pass, open **Settings → Browser**, enable **Allow browser integration**
+   and select **RW Pass Browser** or **Both**. Choose **Open Safari Extensions**.
+3. In **Safari → Settings → Extensions**, enable **RW Pass Browser**.
+   Allow access to your test site and reload its login page. The extension
+   needs page access to find forms and match credentials.
+4. Unlock the test vault. Click the extension in Safari, choose **Connect**
+   and approve a distinct name such as **Safari MacBook** in RW Pass.
+   Each browser has its own pairing.
+5. Check that the matching test login fills, another domain receives no match,
+   and locking RW Pass removes the suggestions. Check saving with dummy data
+   and confirm the review prompt in RW Pass before accepting.
+
+Open the updated app to register the new Safari extension. The Firefox XPI and host installer are separate.
+If Safari lists an older build, quit Safari and RW Pass and reopen the new
+app first. Check that both targets use the same local development team.
+
+The Xcode target packages the shared RW Pass Browser sources with
+`scripts/package-safari.py` and the adapters in `browser/safari/`.
+Safari calls the sandboxed Swift handler using native messaging. The handler
+forwards framed requests over a Unix socket in the shared App Group to the
+bundled Rust helper. RW Pass starts the helper while the selected browser
+mode allows RW Pass Browser. The extension checks for vault state changes
+while connected and keeps submitted forms in memory. HTTP Basic Auth and
+passkeys are unavailable in this build. See [Apple's native messaging guide](https://developer.apple.com/documentation/safariservices/messaging-between-the-app-and-javascript-in-a-safari-web-extension).
 
 ## RW Pass Browser
 
-**Experimental:** the installed-Firefox acceptance test has not yet passed
-reliably. Do not rely on this extension as the only way to access a vault.
+The signed Firefox build and the Safari build have separate release checks.
+Keep a way to open the vault directly in RW Pass.
 
 `browser/extension` is a Firefox extension based on KeePassXC-Browser. It retains
 the upstream browser interface and uses the KeePassXC-compatible protocol,
@@ -203,6 +236,21 @@ on Linux/macOS and the existing Windows registry locations. Windows ACL, registr
 and installed-browser runtime behavior still require validation on Windows.
 
 ## Validation
+
+After a signed macOS release build, use Node.js 18 or newer, Swift and Flutter
+to test the packaged background scripts, Swift socket client, bundled helper,
+approval flow, matching and lock handling against a disposable KDBX file.
+
+```sh
+cd app
+export RW_PASS_SAFARI_APP="$PWD/build/macos/Build/Products/Release/rw_pass.app"
+export RW_PASS_CORE_LIBRARY="$RW_PASS_SAFARI_APP/Contents/Frameworks/librw_pass_core.dylib"
+flutter test --no-pub test/safari_browser_native_test.dart
+```
+
+The test substitutes the Safari APIs and extension request context. Check
+site permissions, the popup, real form filling and the app sandbox manually
+using the [Safari steps](#safari-on-macos).
 
 `integration/keepassxc_firefox_installed.py` is the disposable signed-Firefox
 integration driver. It installs the actual Mozilla-signed extension into a fresh

@@ -6,15 +6,27 @@ export CARGO_TARGET_DIR="$ROOT/core/target"
 case "${1:-}" in
 macos)
   libraries=()
+  hosts=()
   for architecture in ${ARCHS:-$(uname -m)}; do
     case "$architecture" in arm64) target=aarch64-apple-darwin;; x86_64) target=x86_64-apple-darwin;; *) echo "Unsupported architecture: $architecture" >&2; exit 2;; esac
     rustup target add "$target"
     cargo build --manifest-path "$ROOT/core/Cargo.toml" --release --target "$target"
     libraries+=("$CARGO_TARGET_DIR/$target/release/librw_pass_core.dylib")
+    if [ -n "${TARGET_BUILD_DIR:-}" ]; then
+      cargo build --manifest-path "$ROOT/browser/host/Cargo.toml" --locked --release \
+        --target-dir "$ROOT/browser/host/target" --target "$target" --bin rw-pass-browser-host
+      hosts+=("$ROOT/browser/host/target/$target/release/rw-pass-browser-host")
+    fi
   done
   mkdir -p "$CARGO_TARGET_DIR/release"
   lipo -create "${libraries[@]}" -output "$CARGO_TARGET_DIR/release/librw_pass_core.dylib"
   if [ -n "${TARGET_BUILD_DIR:-}" ]; then
+    helper="$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/rw-pass-browser-host"
+    mkdir -p "$(dirname "$helper")"
+    lipo -create "${hosts[@]}" -output "$helper"
+    if [ "${CODE_SIGNING_ALLOWED:-NO}" = YES ]; then
+      codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$helper"
+    fi
     destination="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
     mkdir -p "$destination"
     cp "$CARGO_TARGET_DIR/release/librw_pass_core.dylib" "$destination/"

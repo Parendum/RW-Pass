@@ -3,6 +3,8 @@ use std::io::{self, Read, Write};
 use zeroize::Zeroizing;
 
 mod keepassxc;
+#[cfg(target_os = "macos")]
+mod safari;
 
 const MAX_MESSAGE: usize = 1024 * 1024;
 
@@ -281,6 +283,13 @@ fn official_loop() -> io::Result<()> {
     }
 }
 fn main() -> io::Result<()> {
+    #[cfg(target_os = "macos")]
+    if std::env::args().nth(1).as_deref() == Some("--safari") {
+        let group = std::env::args_os()
+            .nth(2)
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        return safari::run(std::path::Path::new(&group));
+    }
     if std::env::args().any(|arg| arg == "--keepassxc") {
         return official_loop();
     }

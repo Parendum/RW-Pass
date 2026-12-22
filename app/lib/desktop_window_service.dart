@@ -41,6 +41,11 @@ class DesktopWindowService {
   Future<bool> configure({required bool closeToTray}) =>
       _invoke('configure', {'closeToTray': closeToTray});
 
+  Future<bool> configureSafari({required bool enabled}) =>
+      _invoke('safari', {'enabled': enabled});
+
+  Future<bool> safariPreferences() => _invoke('safariPreferences');
+
   Future<bool> show() => _invoke('show');
 
   Future<bool> quit() => _invoke('quit');
@@ -64,7 +69,7 @@ class DesktopWindowService {
         _channel
             .invokeMethod<bool>(method, arguments)
             .then<void>(
-          (result) => finish(result != false),
+              (result) => finish(result != false),
               onError: (Object _, StackTrace _) => finish(false),
             ),
       );

@@ -113,6 +113,10 @@ From the repository root, build the current Rust core and Flutter app together:
 codesign --verify --deep --strict app/build/macos/Build/Products/Debug/rw_pass.app
 ```
 
+For Safari, build the signed release and run the [packaged integration test](BROWSER.md#validation).
+It substitutes the browser APIs. Check the [Safari workflow](BROWSER.md#safari-on-macos)
+in the browser as well, including a rebuild after changing a bundled script.
+
 Run native integration entrypoints separately from `app/`:
 
 ```sh

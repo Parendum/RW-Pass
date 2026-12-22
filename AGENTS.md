@@ -1,6 +1,17 @@
-# macOS updates
+# Development
 
-When updating a local macOS build from `master`, follow
-[the README update procedure](README.md#update-rw-pass-and-its-firefox-bridge-on-macos).
-Use RW Pass Browser for Firefox. The native bridge requires a separate update
-after the app build.
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for builds, tests, versioning
+and release procedures. Follow [CONTRIBUTING.md](CONTRIBUTING.md) for private
+signing configuration and generated artifacts.
+
+## macOS updates
+
+When updating a local macOS build from `master`, follow the
+[update procedure](docs/DEVELOPMENT.md#update-rw-pass-and-its-firefox-bridge-on-macos).
+The signed app includes RW Pass Browser for Safari and its helper. Verify the
+bundle and follow the [Safari checks](docs/BROWSER.md#safari-on-macos).
+Firefox uses RW Pass Browser with a separately installed native bridge.
+Refresh that bridge after rebuilding the app.
+
+For a future distribution release, follow the
+[macOS DMG checklist](docs/DEVELOPMENT.md#macos-dmg-release).

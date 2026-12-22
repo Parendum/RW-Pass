@@ -20,7 +20,7 @@
 <p align="center">
   <a href="#features">Features</a> ·
   <a href="#platforms">Platforms</a> ·
-  <a href="#run-and-build">Build</a> ·
+  <a href="#installation">Installation</a> ·
   <a href="#first-use">Getting started</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="#license">License</a>
@@ -42,7 +42,7 @@ autofill. Use local files or your own SFTP server, including while offline.
 - Portable Rust SFTP with password, private-key-file or built-in SSH-key authentication, explicit SHA256 host-key acceptance, encrypted offline cache, atomic uploads, retained encrypted backups and divergence detection.
 - Apple Keychain biometric unlock, Android biometric-bound Keystore unlock, and opt-in Linux fprintd + Secret Service convenience unlock.
 - A real iOS credential-provider extension and Android AutofillService. Both require authentication before releasing explicitly published credentials.
-- Desktop browser integration with the experimental RW Pass Browser for Firefox or the official KeePassXC-Browser. Paired extensions receive matching logins for their own dropdown while the vault is unlocked. Saving/updating and fresh standalone TOTP requests require approval.
+- Desktop browser integration with RW Pass Browser for Firefox and a first Safari build for macOS. The official KeePassXC-Browser is also supported. Paired extensions receive matching logins for their own dropdown while the vault is unlocked. Saving/updating and fresh standalone TOTP requests require approval.
 - Separate Rust/Flutter projects, platform build scripts, interoperability tests and platform documentation.
 
 > [!IMPORTANT]
@@ -69,20 +69,14 @@ Linux and Windows convenience unlock require explicit consent to their weaker
 account-level protection. Platform signing, setup and acceptance requirements are
 in [Native integration](docs/NATIVE.md) and the [testing guide](docs/QA.md).
 
-## Run and build
+## Installation
 
-See [the testing guide](docs/QA.md) for automated checks, platform acceptance tests and validation limitations. Local build products are under `artifacts/` and are not checked into Git. Linux packages include the app version in the archive name.
+See the [development guide](docs/DEVELOPMENT.md) to build RW Pass from source.
+The installed version appears at the bottom of **Settings**.
 
 ### Linux
 
-Install Flutter, Rust, CMake, Ninja, clang, GTK3 development packages and libsecret development packages. From the repository root, build and package the Linux x64 release:
-
-```sh
-./scripts/package-linux.sh
-```
-
-The script builds the Rust core and the Flutter release and puts the executable,
-libraries, assets and launcher in `artifacts/RW-Pass-<version>-linux-x64.tar.gz`.
+Use the version number and location of your Linux x64 archive in the example below.
 Extract the whole package to a durable location and register it in your user's
 application menu:
 
@@ -104,119 +98,16 @@ when opening your vault with its password.
 
 Use `launch-rw-pass` in the packaged Linux folder. It prefers native Wayland on a Wayland desktop, avoiding an inherited `GDK_BACKEND=x11` setting that can make the UI too small on scaled displays. For explicit X11 compatibility, launch with `RW_PASS_GDK_BACKEND=x11`. Desktop interface size can be adjusted in **Settings → General → Interface size** and is saved separately from the system display scale.
 
-### macOS / iOS
+### macOS and Safari
 
-On a Mac with Flutter, Rust, CocoaPods and Xcode:
-
-Before the first macOS build, configure your own development team in the ignored
-`.local-notes/apple-signing.xcconfig` file using
-`RW_PASS_DEVELOPMENT_TEAM = YOUR_TEAM_ID`. Open `app/macos/Runner.xcworkspace`
-in Xcode, sign in with your own developer account, and refresh automatic signing
-and the Keychain Sharing provisioning profile for Runner if needed. Keep account,
-team and profile details in local notes. Protected macOS Keychain access requires
-a valid development signature and matching entitlements; an ad-hoc signature is
-insufficient. See [native signing setup](docs/NATIVE.md).
-
-```sh
-# From the repository root: build and open a local debug app
-./scripts/build-macos.sh --debug
-open app/build/macos/Build/Products/Debug/rw_pass.app
-```
-
-For iterative development, run from the app directory:
-
-```sh
-cd app
-flutter run -d macos
-```
-
-Press `r` for Flutter hot reload and `q` to stop the development session. The Xcode project builds and bundles the Rust core automatically; rebuild after Rust changes. The committed lockfile requires a Flutter SDK that includes Dart 3.11 or later; use an Xcode version supported by that SDK. The project uses `ARCHS_STANDARD` to select supported app architectures and avoid requesting an unsupported `arm64e` Flutter framework.
-
-Release and iOS simulator builds:
-
-```sh
-./scripts/build-macos.sh --release
-./scripts/build-ios.sh --simulator --debug
-```
-
-The checked-in Xcode projects build and link the Rust core automatically. macOS minimum is 12; iOS minimum is 15. The iOS project includes a separately embedded `CredentialProvider.appex`. Physical-device deployment and shared-Keychain autofill need matching developer-team provisioning for the app and extension. See [native setup and limitations](docs/NATIVE.md).
-
-For a first manual macOS smoke test:
-
-1. Create a disposable vault, add an entry, save, lock and reopen it with the master password; confirm the entry persisted.
-2. Enable close-to-tray in **Settings → General**, close the window and reopen it through the menu bar icon.
-3. Test opt-in Touch ID unlock on the physical Mac; this still requires manual verification.
-4. Then follow [browser setup](docs/BROWSER.md) and test SFTP with a disposable vault and remote path.
+RW Pass Browser for Safari comes with the signed macOS app. Open RW Pass,
+go to **Settings → Browser**, enable **Allow browser integration**, choose
+**RW Pass Browser** and click **Open Safari Extensions**. Enable the extension,
+allow access to the sites you use and [pair it with RW Pass](docs/BROWSER.md#safari-on-macos).
+Updating the app also updates the Safari extension. Firefox has a
+[separate installation](docs/BROWSER.md#rw-pass-browser).
 
 For an SFTP server on your home or office network, allow RW Pass local-network access when Apple asks. If previously denied, enable it in the system's Privacy & Security settings before retrying the connection.
-
-#### Update RW Pass and its Firefox bridge on macOS
-
-For a local build tracking `origin/master`, quit RW Pass from the menu bar
-using **Quit**. Closing the window can leave the old version running.
-From the repository root, check the current branch and local changes with
-`git status -sb`. On `master`, run the following commands together to update
-the checkout, build the release, refresh the native bridge and open the app.
-
-```sh
-git pull --ff-only &&
-  ./scripts/build-macos.sh --release &&
-  python3 scripts/install-browser-host.py --protocol rw_pass_browser &&
-  open app/build/macos/Build/Products/Release/rw_pass.app
-```
-
-The app build does not update the separately installed bridge. Restart Firefox
-after updating the bridge so it uses the new executable. Check the app version
-at the bottom of **Settings**.
-
-On first use, [install the signed RW Pass Browser XPI](docs/BROWSER.md#rw-pass-browser)
-from `browser/releases/`. In **Settings → Browser**, enable **Allow browser
-integration** and select **RW Pass Browser**. Unlock the vault, click **Connect**
-in the extension and approve the named connection in RW Pass. App updates
-keep the installed extension. Install a new XPI when the extension itself changes.
-
-To launch the existing release from the repository root without rebuilding, run
-
-```sh
-open app/build/macos/Build/Products/Release/rw_pass.app
-```
-
-### Track desktop versions
-
-The app version comes from `app/pubspec.yaml`. Git tags such as `v1.0.0`
-identify the source for each release. Use a patch version for fixes, a minor
-version for compatible features, or a major version for breaking changes.
-Increment the build number after `+` for each release as well. RW Pass Browser
-has its own version in `browser/extension/manifest.json`.
-
-To check the newest tagged version from an existing checkout:
-
-```sh
-git fetch --tags origin
-git tag --list 'v*' --sort=-v:refname | head -n 1
-```
-
-The installed version appears at the bottom of **Settings**. On macOS, Finder's
-**Get Info** also shows the version. To install a newer tag, check out that tag,
-build the release and copy
-the new `rw_pass.app` to Applications, replacing the previous app:
-
-```sh
-git switch --detach v1.0.0
-./scripts/build-macos.sh --release
-open app/build/macos/Build/Products/Release
-```
-
-### Android / Windows
-
-```sh
-# Android: Flutter Android toolchain, Rust targets, cargo-ndk and an NDK
-./scripts/build-android.sh --release
-```
-
-Android minimum is API 28. The current Android release configuration uses the development signing key; configure your own release signing before distribution.
-
-On Windows with Flutter's Visual Studio desktop prerequisites and Rust MSVC, run `scripts/build-windows.ps1`. See [Windows native integration](docs/WINDOWS.md) for its security model and verification status.
 
 ## First use
 
@@ -226,7 +117,7 @@ On Windows with Flutter's Visual Studio desktop prerequisites and Rust MSVC, run
 4. Choose an SFTP authentication method: **Password**, **Private key file** (with an optional passphrase), or **RW Pass public/private key**. The built-in option creates an Ed25519 key in this device's private application storage. Click **Copy public key** and add that line to the server account's `~/.ssh/authorized_keys`. RW Pass reuses the key for later connections; only its public half is displayed or copied. Set up each device's public key on the server separately.
 5. SSH passwords and supplied-key passphrases stay in memory for the current unlocked session and are cleared at lock. Re-enter them when needed. The built-in private key persists in application storage, protected by the app sandbox or your desktop account's file permissions. Offline reads and edits use the normal local encrypted vault. A conflict preserves both copies and asks you to resolve it; entries are not silently merged.
 6. For biometric unlock, opt in while entering the master password. Mobile autofill is a separate opt-in in **Settings → Autofill**: publish the unlocked vault, then select RW Pass as the system autofill provider. The protected snapshot stays available after the app locks; refresh it after edits and clear it when disabling autofill.
-7. Follow [browser installation](docs/BROWSER.md) to load the browser extension and register its native host. Enable integration in **Settings → Browser** on desktop, choose RW Pass Browser or Both, and unlock. Pair the extension once, then choose matching logins in the browser. Manage saved pairing names under **Connected browsers**.
+7. Follow the [setup instructions for your browser](docs/BROWSER.md). Enable integration in **Settings → Browser** on desktop, choose RW Pass Browser or Both, and unlock. Pair the extension once, then choose matching logins in the browser. Manage saved pairing names under **Connected browsers**.
 
 Changes are saved to the local encrypted file immediately. For its linked SFTP connection, **Sync after unlocking** checks the server after password or fingerprint unlock, and **Sync after saving changes** sends saved edits (including browser changes). Both are enabled by default in **Settings → Sync**. A short delay combines nearby saves; newer remote copies are downloaded when safe, and conflicting copies are kept without overwriting either. Offline or unsuccessful sync leaves the local vault usable and displays a notice with retry and settings actions. There is no periodic polling: retry manually, unlock again, or save another edit to trigger another check. Before replacing an existing server database, RW Pass retains its previous encrypted version as `<remote>.rwpass-backup-<uuid>.kdbx`. **Settings → Sync → Backups to keep** defaults to **10** (set **0** to keep all). Older server backups are removed only after a replacement upload has been verified successfully; changing the setting alone, unchanged checks, downloads and failed/unconfirmed uploads do not trigger cleanup. Cleanup failures keep the upload successful and show a notice. Local recovery backups are unaffected.
 
@@ -259,40 +150,11 @@ On mobile, open an entry and select **Set up one-time code**, or use the entry's
 
 Secrets stay in the encrypted KDBX file, codes are generated offline in the Rust core, and copying uses the normal clipboard clearing. Existing KeePassXC/KeePassium `otp`, legacy `TOTP Seed`/`TOTP Settings`, and KeePass `TimeOtp-*` configurations are recognized. This implementation supports time-based codes; counter-based HOTP, camera/QR import/export and OTP autofill are not included. Setup accepts a manually entered secret or pasted setup link.
 
-## Project layout
-
-| Folder | Purpose |
-|---|---|
-| `core/` | Rust KDBX engine, cryptography integration, random generation, file safety, SFTP/sync, C ABI |
-| `app/lib/` | Shared Flutter interface, session controller, worker-isolate FFI, browser bridge |
-| `app/{linux,macos,ios,android,windows}/` | Platform runners, protected storage, biometric and autofill code |
-| `browser/` | RW Pass extension and Rust native host with official KeePassXC-Browser compatibility |
-| `integration/` | Independent KeePassXC/SFTP/browser transport tests |
-| `app/integration_test/` | Real Flutter → Rust create/edit/lock/reopen workflow |
-| `scripts/` | Build, project configuration and browser registration helpers |
-| `references/` | Local upstream source checkouts and [source-analysis notes](references/README.md) |
-| `docs/` | Architecture, platform security, compatibility and testing guides |
-
-## Test
-
-```sh
-cargo test --manifest-path core/Cargo.toml
-cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path browser/host/Cargo.toml
-cd app
-flutter analyze
-flutter test
-flutter test integration_test/vault_flow_test.dart -d linux
-```
-
-From the repository root, `python3 integration/core_interop.py` exercises the built C ABI against an independently installed `keepassxc-cli`. `integration/sftp_smoke.py` documents its disposable OpenSSH server arguments. Browser transport verification uses `dart --enable-asserts integration/browser_bridge_smoke.dart` after building the release browser host; use a temporary HOME so it cannot interfere with a running app.
-
-`python3 integration/sftp_managed_key.py /path/to/librw_pass_core.so` starts a temporary loopback-only OpenSSH server and verifies managed-key generation/reuse, public-key authorization, pinned-host rejection, encrypted upload/download and existing external-key compatibility. It requires OpenSSH tools and leaves personal SSH configuration and vaults untouched.
-
 ## Documentation
 
 | Guide | What's inside |
 |---|---|
+| [Development](docs/DEVELOPMENT.md) | Build, update, test and release RW Pass |
 | [Architecture](docs/ARCHITECTURE.md) | Rust/Flutter boundary, native channels and data ownership |
 | [Core and sync](docs/CORE.md) | KeePass compatibility, cryptography, SFTP safe saves and backup rotation |
 | [Native integration](docs/NATIVE.md) | Device unlock, mobile autofill, signing and platform setup |

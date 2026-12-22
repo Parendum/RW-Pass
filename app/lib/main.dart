@@ -199,6 +199,12 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
           .catchError((Object _) {})
           .then((_) async {
             await stopped;
+            if (Platform.isMacOS &&
+                mounted &&
+                _browserBinding == binding &&
+                (!c.browserEnabled || !c.browserExtension.allowsKeePassxc)) {
+              await desktopWindow.configureSafari(enabled: false);
+            }
             if (!mounted ||
                 _browserBinding != binding ||
                 _quitting ||
@@ -219,7 +225,16 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
               ),
               extension: c.browserExtension,
             );
-            if (!mounted || _browserBinding != binding) await browser.stop();
+            if (!mounted || _browserBinding != binding) {
+              await browser.stop();
+            } else if (Platform.isMacOS && c.browserExtension.allowsKeePassxc) {
+              if (!await desktopWindow.configureSafari(enabled: true) &&
+                  mounted) {
+                _message(
+                  'Safari bridge unavailable. Check the signed macOS app and app group.',
+                );
+              }
+            }
           })
           .catchError((Object error) {
             if (mounted && _browserBinding == binding) {
@@ -2207,8 +2222,12 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
   }) async {
     await showDialog<void>(
       context: context,
-      builder: (_) =>
-          _Settings(c: c, initialPage: initialPage, message: _message),
+      builder: (_) => _Settings(
+        c: c,
+        initialPage: initialPage,
+        message: _message,
+        safariPreferences: desktopWindow.safariPreferences,
+      ),
     );
     if (mounted) _changed();
   }
@@ -2748,12 +2767,14 @@ enum _SettingsPage {
 
 class _Settings extends StatefulWidget {
   const _Settings({
+    required this.safariPreferences,
     required this.c,
     required this.initialPage,
     required this.message,
   });
   final VaultController c;
   final _SettingsPage initialPage;
+  final Future<bool> Function() safariPreferences;
   final void Function(String) message;
   @override
   State<_Settings> createState() => _SettingsState();
@@ -3395,8 +3416,30 @@ class _SettingsState extends State<_Settings> {
         separated: true,
       ),
       BrowserConnections(controller: c),
-      const _SettingsHeading(
-        'One-time browser setup',
+      if (Platform.isMacOS) ...[
+        const _SettingsHeading(
+          'Safari',
+          'Enable RW Pass Browser in Safari Extensions and allow access to the sites you use. Select RW Pass Browser or Both above, unlock your vault and click Connect in Safari.',
+          separated: true,
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.open_in_new),
+            label: const Text('Open Safari Extensions'),
+            onPressed: () async {
+              final opened = await widget.safariPreferences();
+              if (mounted && !opened) {
+                widget.message(
+                  'Open Safari → Settings → Extensions to enable RW Pass Browser.',
+                );
+              }
+            },
+          ),
+        ),
+      ],
+      _SettingsHeading(
+        Platform.isMacOS ? 'Firefox setup' : 'One-time browser setup',
         'Install your chosen extension and register its connection using the included browser setup guide. The selection above controls which extensions RW Pass accepts.',
         separated: true,
       ),

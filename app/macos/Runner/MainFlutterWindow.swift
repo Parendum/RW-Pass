@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import SafariServices
 
 class MainFlutterWindow: NSWindow {
   private var platformBridge: PlatformBridge?
@@ -25,6 +26,8 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
   private var item: NSStatusItem?
   private var closeToTray = true
   private var quitPending = false
+  private var safariHelper: Process?
+  private var safariLifetime: Pipe?
   private var backgroundObservers: [(NotificationCenter, NSObjectProtocol)] = []
   private(set) var allowExit = false
 
@@ -47,6 +50,13 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
           self.show()
         }
         result(true)
+      case "safari":
+        let args = call.arguments as? [String: Any]
+        result(self.configureSafari(enabled: args?["enabled"] as? Bool ?? false))
+      case "safariPreferences":
+        SFSafariApplication.showPreferencesForExtension(
+          withIdentifier: "wang.ruiz.rwPass.SafariWebExtension"
+        ) { error in DispatchQueue.main.async { result(error == nil) } }
       case "show":
         self.show()
         result(true)
@@ -59,6 +69,33 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
       default: result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  private func configureSafari(enabled: Bool) -> Bool {
+    if !enabled {
+      safariLifetime?.fileHandleForWriting.closeFile()
+      safariLifetime = nil
+      safariHelper = nil
+      return true
+    }
+    if safariHelper?.isRunning == true { return true }
+    guard let group = Bundle.main.object(forInfoDictionaryKey: "RWSafariGroup") as? String,
+          let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group),
+          let binary = Bundle.main.url(forAuxiliaryExecutable: "rw-pass-browser-host")
+    else { return false }
+    let task = Process()
+    let lifetime = Pipe()
+    task.executableURL = binary
+    task.arguments = ["--safari", url.path]
+    task.standardInput = lifetime
+    task.standardOutput = FileHandle.nullDevice
+    task.standardError = FileHandle.nullDevice
+    do {
+      try task.run()
+      safariLifetime = lifetime
+      safariHelper = task
+      return true
+    } catch { return false }
   }
 
   private func installTray() {
