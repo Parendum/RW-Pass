@@ -17,7 +17,8 @@ final class ProbeScene: UIResponder, UIWindowSceneDelegate {
     let window = UIWindow(windowScene: scene)
     let view = UIViewController(); view.view.backgroundColor = .systemBackground
     window.rootViewController = view; self.window = window; window.makeKeyAndVisible()
-    DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
+    Task {
+      try? await Task.sleep(nanoseconds: 1_000_000_000)
       let context = LAContext(); var error: NSError?
       let available = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
       print("RW_KEYCHAIN_QA available=\(available) error=\(String(describing: error))")
@@ -25,10 +26,10 @@ final class ProbeScene: UIResponder, UIWindowSceneDelegate {
         let account = "disposable-simulator-probe"
         try RWKeychain.delete(account)
         try RWKeychain.put(account, data: Data("disposable-keychain-probe-2026".utf8))
+        defer { try? RWKeychain.delete(account) }
         print("RW_KEYCHAIN_QA stored using production ACL")
-        let value = try RWKeychain.read(account)
+        let value = try await RWKeychain.read(account)
         print("RW_KEYCHAIN_QA readMatches=\(value == Data("disposable-keychain-probe-2026".utf8))")
-        try RWKeychain.delete(account)
       } catch {
         print("RW_KEYCHAIN_QA denied=\(error as NSError)")
       }

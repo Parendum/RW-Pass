@@ -44,6 +44,24 @@ final class PlatformBridge {
         #endif
         return
       }
+      if call.method == "readUnlockSecret" {
+        Task { @MainActor in
+          do {
+            guard let id = args["vaultId"] as? String else { throw RWKeychain.failure(errSecParam) }
+            guard let data = try await RWKeychain.read("unlock." + id) else {
+              result(nil)
+              return
+            }
+            guard let secret = String(data: data, encoding: .utf8) else {
+              throw RWKeychain.failure(errSecDecode)
+            }
+            result(secret)
+          } catch {
+            result(FlutterError(code: "secure_storage_error", message: error.localizedDescription, details: nil))
+          }
+        }
+        return
+      }
       DispatchQueue.global(qos: .userInitiated).async {
         do {
           var response: Any? = true
@@ -54,12 +72,6 @@ final class PlatformBridge {
           case "storeUnlockSecret":
             guard let id = args["vaultId"] as? String, let secret = args["secret"] as? String else { throw RWKeychain.failure(errSecParam) }
             try RWKeychain.put("unlock." + id, data: Data(secret.utf8))
-          case "readUnlockSecret":
-            guard let id = args["vaultId"] as? String else { throw RWKeychain.failure(errSecParam) }
-            if let data = try RWKeychain.read("unlock." + id) {
-              guard let secret = String(data: data, encoding: .utf8) else { throw RWKeychain.failure(errSecDecode) }
-              response = secret
-            } else { response = nil }
           case "deleteUnlockSecret":
             guard let id = args["vaultId"] as? String else { throw RWKeychain.failure(errSecParam) }
             try RWKeychain.delete("unlock." + id)

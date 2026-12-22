@@ -136,9 +136,18 @@ with injected lookup results and never contacts the system Keychain:
 
 ```sh
 mkdir -p artifacts
-xcrun swiftc app/macos/Runner/RWKeychain.swift tests/apple-keychain-presence/PresenceTests.swift -framework Security -framework LocalAuthentication -o artifacts/apple-keychain-presence-tests
-artifacts/apple-keychain-presence-tests
+for platform in macos ios; do
+  xcrun swiftc "app/$platform/Runner/RWKeychain.swift" tests/apple-keychain-presence/PresenceTests.swift -framework Security -framework LocalAuthentication -o "artifacts/$platform-keychain-presence-tests" || exit 1
+  "artifacts/$platform-keychain-presence-tests" || exit 1
+done
 ```
+
+On an enrolled iPad, open a disposable vault with its password and select
+**Enable Touch ID unlock**. Lock RW Pass and relaunch it. Check that
+**Unlock with Touch ID** is visible without an authentication prompt at launch.
+Choose it, cancel the scan and switch to the password form. The form should
+offer Touch ID again without offering to overwrite the existing key. Retry
+with a matching finger and confirm the same vault opens.
 
 For welcome-layout acceptance, check Settings and Quit without scrolling at
 800×600, 738×600 and 650×460, plus 125% interface scaling and a saved vault. Check
@@ -186,6 +195,125 @@ protocol/widget tests does not verify its live execution on a new revision.
 Native-host Unix-socket fixtures need a short temporary-directory path; set
 `TMPDIR` accordingly if the OS socket-path limit is exceeded.
 
+## iOS Password AutoFill in Simulator
+
+Use a **new disposable iPhone simulator**. This opt-in test replaces the
+provider snapshot and identity list. The receiving UIKit app has no shared
+Keychain entitlement, network requests or access to the KDBX. It checks both
+fields against public test constants locally.
+
+Configure the [local development team](NATIVE.md#apple-development-signing).
+Set `DEVICE` to the booted simulator UDID from `xcrun simctl list devices`.
+From the repository root, run the vault workflow before installing the app.
+
+```sh
+(cd app && flutter test integration_test/vault_flow_test.dart -d "$DEVICE")
+./scripts/build-ios.sh --simulator --debug
+./scripts/build-ios-autofill-fixture.sh
+xcrun simctl install "$DEVICE" artifacts/ios-autofill-fixture/Receiver.app
+xcrun simctl install "$DEVICE" app/build/ios/iphonesimulator/Runner.app
+xcrun simctl launch "$DEVICE" wang.ruiz.rwpass
+```
+
+In Device Hub select that simulator and enroll simulated Face ID. From RW Pass
+use **Settings → Autofill → Open system autofill settings** and enable RW Pass
+in iOS. Keep the provider installed between runs with `--no-uninstall`.
+
+Test the vault separately. The test creates a temporary KDBX, stores its
+unlock key and locks it. In **Device → Face ID**, reject the first request
+and cancel the retry. Check that the test reaches the second prompt, then
+authorize it. The test verifies that the vault stayed locked after cancellation,
+reopened the same file after success and deleted the test key during cleanup.
+
+```sh
+(cd app && flutter test --no-uninstall integration_test/ios_autofill_test.dart \
+  -d "$DEVICE" --dart-define=RW_IOS_AUTOFILL_QA=biometric)
+```
+
+Publish a disposable credential through the production controller.
+
+```sh
+(cd app && flutter test --no-uninstall integration_test/ios_autofill_test.dart \
+  -d "$DEVICE" --dart-define=RW_IOS_AUTOFILL_QA=publish)
+xcrun simctl launch "$DEVICE" wang.ruiz.rwpass.testreceiver
+```
+
+Confirm publication succeeded and the vault locked. In **AutoFill QA**, focus
+**Username**, choose **Passwords** and select RW Pass. Test each response in
+Device Hub under **Device → Face ID** using the disposable simulator.
+
+1. Before authentication, verify that no usernames or entries appear. Choose
+   **Unauthorized with Face ID**. Cancel any retry and verify both fields stay empty.
+2. Repeat with **Authorized with Face ID**. Cancel the credential picker
+   without selecting a row. Check that the receiver is still empty.
+3. Start another request. Require a fresh biometric prompt, authorize it and
+   select **AutoFill QA**. Only a **PASS** label verifies both fields matched.
+   Clear the fields and repeat to check subsequent requests in the same process.
+
+Publication alone does not establish delivery. Check real biometrics, website
+matching and device provisioning separately on a physical iPhone.
+
+Clear the fixture snapshot, then restore the normal app build. Keep the
+simulator isolated from personal credentials.
+
+```sh
+(cd app && flutter test --no-uninstall integration_test/ios_autofill_test.dart \
+  -d "$DEVICE" --dart-define=RW_IOS_AUTOFILL_QA=clear)
+./scripts/build-ios.sh --simulator --debug
+xcrun simctl install "$DEVICE" app/build/ios/iphonesimulator/Runner.app
+xcrun simctl launch "$DEVICE" wang.ruiz.rwpass
+```
+
+After clearing, relaunch **AutoFill QA** with empty fields. Choose RW Pass
+again and approve Face ID if prompted. Expect **No vault is available for
+AutoFill** with publishing instructions. Check that the sheet stays open
+until dismissed and neither field receives a value.
+
+## Password AutoFill on iPhone and iPad
+
+Use the [local development team](NATIVE.md#apple-development-signing) and
+the device UDID from Xcode as `DEVICE`. Use a disposable KDBX and a synthetic
+login for a test form. Publishing replaces the current AutoFill snapshot.
+
+1. Open `app/ios/Runner.xcworkspace`, select the physical device and build
+   once to let Xcode obtain profiles for both targets. If the command line
+   reports **No Accounts**, check the team in **Xcode → Settings → Apple
+   Accounts** and retry from the workspace.
+2. Build the normal release entry point with development signing. Check both
+   embedded profiles for the selected device and verify that the signed
+   entitlements include AutoFill and the same Keychain access group.
+
+```sh
+./scripts/build-ios.sh --release --config-only --no-codesign
+OUT="$PWD/artifacts/ios-device"
+xcodebuild -workspace app/ios/Runner.xcworkspace -scheme Runner \
+  -configuration Release -destination "id=$DEVICE" -derivedDataPath "$OUT" build
+APP="$OUT/Build/Products/Release-iphoneos/Runner.app"
+codesign --verify --deep --strict "$APP"
+xcrun devicectl device install app --device "$DEVICE" "$APP"
+xcrun devicectl device process launch --device "$DEVICE" wang.ruiz.rwpass
+```
+
+3. Import the test vault through Files and enable Touch ID or Face ID at
+   unlock. Lock it, cancel the biometric prompt and confirm it stays locked.
+   Unlock **Last opened vault** with a new biometric attempt.
+4. On the first unlock with biometrics available, look for **Use this vault
+   for AutoFill?**. If prompted, use **Open Settings** to enable RW Pass in
+   iOS, then return to the vault. Only **Enable AutoFill** should publish.
+   On a second test vault, choose **Not now** and check that reopening it
+   skips the offer and leaves the previous selection unchanged. Manual setup
+   remains available under **Settings → Autofill → Publish this vault to
+   system autofill**. After an in-place app update, verify that the same
+   local KDBX reopens with its saved key and remembers the choice. Lock RW Pass.
+5. In Safari open the exact host saved in the test entry. Check that cancelling
+   returns no credential and that approving biometrics and selecting the entry
+   fills both fields. Leave the form unsubmitted. Repeat in a native login form.
+6. With the test vault still published, try a different website with no
+   matching host. Expect a message identifying the requested host. Verify
+   the sheet stays open, with no login available to select.
+7. Disable publishing for the test vault, remove its saved unlock key in
+   **Settings → Security** and verify the test entry is no longer offered.
+
 ## Platform validation boundaries
 
 Earlier acceptance covers Linux and macOS arm64 vault workflows, iOS simulator
@@ -197,7 +325,7 @@ Record the exact revision and checks for each release in sanitized release notes
 |---|---|
 | Linux | Exercise supported enrolled hardware with fprintd and Secret Service, consent, rejection, cancellation and key cleanup. Test Wayland/X11 scaling and tray behavior. Fingerprint unlock is explicitly weaker account-level protection. |
 | macOS | Validate signed Keychain access on compatible enrolled hardware. Exercise successful Touch ID, cancellation, tray runtime and Intel builds for each release. Direct-distribution builds require signing/notarization before release. |
-| iOS | Simulator builds verify compilation, extension embedding and FFI; physical-device biometric and shared-Keychain AutoFill success remain unverified. Both targets need matching provisioning. |
+| iOS | Exercise vault unlock and native Password AutoFill on the simulator using the steps above. Confirm biometric enforcement, shared Keychain access and website matching separately on hardware with matching provisioning for both targets. |
 | Android | Enrolled emulator acceptance does not validate physical hardware or browser website delivery. Both require device acceptance. Replace debug signing before distribution. |
 | Windows | Native compilation, Hello/DPAPI, ACLs, tray behavior, installer and installed browser flows remain unvalidated. Follow the matrix in [WINDOWS.md](WINDOWS.md). |
 

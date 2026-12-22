@@ -49,6 +49,10 @@ Release and iOS simulator builds:
 
 The checked-in Xcode projects build and link the Rust core automatically. macOS minimum is 12; iOS minimum is 15. The iOS project includes a separately embedded `CredentialProvider.appex`. Physical-device deployment and shared-Keychain autofill need matching developer-team provisioning for the app and extension. See [native setup and limitations](NATIVE.md).
 
+For iOS, Runner and CredentialProvider inherit the same local Apple team.
+Follow the [iPhone simulator AutoFill test](QA.md#ios-password-autofill-in-simulator)
+to verify the main vault and credential delivery to an independent app.
+
 For a first manual macOS smoke test:
 
 1. Create a disposable vault, add an entry, save, lock and reopen it with the master password; confirm the entry persisted.

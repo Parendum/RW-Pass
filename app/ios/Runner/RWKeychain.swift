@@ -30,6 +30,10 @@ enum RWKeychain {
     q[kSecUseAuthenticationContext as String] = context
     let status = lookup(q as CFDictionary)
     if status == errSecItemNotFound { return false }
+    // A protected item can refuse even an attributes-only query without UI.
+    // Offer a biometric attempt, never infer authentication or overwrite a key.
+    // A locked Keychain can also return this status for a missing item.
+    if status == errSecInteractionNotAllowed { return true }
     guard status == errSecSuccess else { throw failure(status) }
     return true
   }
@@ -55,11 +59,21 @@ enum RWKeychain {
       guard status == errSecSuccess else { throw failure(status) }
     } else if added != errSecSuccess { throw failure(added) }
   }
-  static func read(_ account: String) throws -> Data? {
+  static func read(_ account: String) async throws -> Data? {
     let context = LAContext()
-    context.localizedReason = "Unlock RW Pass credentials"
+    defer { context.invalidate() }
     context.touchIDAuthenticationAllowableReuseDuration = 0
     context.localizedFallbackTitle = ""
+    // Require a new biometric decision even if Keychain would return silently.
+    guard try await context.evaluatePolicy(
+      .deviceOwnerAuthenticationWithBiometrics,
+      localizedReason: "Unlock your RW Pass vault"
+    ) else { throw failure(errSecAuthFailed) }
+    return try await Task.detached(priority: .userInitiated) {
+      try readProtectedData(account, context: context)
+    }.value
+  }
+  private static func readProtectedData(_ account: String, context: LAContext) throws -> Data? {
     var q = query(account)
     q[kSecReturnData as String] = true
     q[kSecMatchLimit as String] = kSecMatchLimitOne

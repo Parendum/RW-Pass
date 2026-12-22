@@ -1,0 +1,5 @@
+// Share the app version and build number with the AutoFill provider.
+#include? "Generated.xcconfig"
+// Both targets inherit the locally configured developer team.
+#include? "../../../.local-notes/apple-signing.xcconfig"
+DEVELOPMENT_TEAM = $(RW_PASS_DEVELOPMENT_TEAM)

@@ -55,11 +55,7 @@ enum RWKeychain {
       guard status == errSecSuccess else { throw failure(status) }
     } else if added != errSecSuccess { throw failure(added) }
   }
-  static func read(_ account: String) throws -> Data? {
-    let context = LAContext()
-    context.localizedReason = "Unlock RW Pass credentials"
-    context.touchIDAuthenticationAllowableReuseDuration = 0
-    context.localizedFallbackTitle = ""
+  static func read(_ account: String, context: LAContext) throws -> Data? {
     var q = query(account)
     q[kSecReturnData as String] = true
     q[kSecMatchLimit as String] = kSecMatchLimitOne

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core_bridge.dart';
 import 'entry_columns.dart';
 import 'models.dart';
+import 'ios_vault_paths.dart';
 import 'platform_service.dart';
 import 'sftp_auth.dart';
 import 'browser_extension.dart';
@@ -142,7 +143,7 @@ class VaultController extends ChangeNotifier {
     String? authorization;
     final ok = await run(() async {
       authorization = await _biometricCall<String>('prepareUnlockSecret', {
-        'vaultId': path,
+        'vaultId': _unlockId(path),
         'allowWeak': allowWeak,
       });
       if (authorization == null || authorization!.isEmpty) {
@@ -264,6 +265,9 @@ class VaultController extends ChangeNotifier {
       hasSavedUnlockSecret &&
       (biometric['weak'] != true || allowWeak);
 
+  String _unlockId(String path) =>
+      preferences?.getString('iosUnlockId:$path') ?? path;
+
   /// Checks native key metadata only; this never requests authentication.
   /// Failed probes preserve a previously confirmed key for this same vault.
   Future<bool?> refreshUnlockSecretPresence({bool throwOnError = false}) async {
@@ -274,7 +278,7 @@ class VaultController extends ChangeNotifier {
       final present = path.isEmpty
           ? false
           : await platform
-                .invoke<bool>('hasUnlockSecret', {'vaultId': path})
+                .invoke<bool>('hasUnlockSecret', {'vaultId': _unlockId(path)})
                 .timeout(nativeMetadataTimeout);
       if (present == null) return null;
       if (_disposed || generation != _presenceGeneration || path != lastPath) {
@@ -302,7 +306,7 @@ class VaultController extends ChangeNotifier {
     final generation = path == lastPath ? ++_presenceGeneration : null;
     try {
       final present = await platform
-          .invoke<bool>('hasUnlockSecret', {'vaultId': path})
+          .invoke<bool>('hasUnlockSecret', {'vaultId': _unlockId(path)})
           .timeout(nativeMetadataTimeout);
       if (_disposed) return null;
       if (present != null &&
@@ -352,7 +356,7 @@ class VaultController extends ChangeNotifier {
     final path = lastPath;
     if (path.isEmpty) return;
     final removed = await platform
-        .invoke<bool>('deleteUnlockSecret', {'vaultId': path})
+        .invoke<bool>('deleteUnlockSecret', {'vaultId': _unlockId(path)})
         .timeout(nativeMetadataTimeout);
     if (removed != true) {
       throw const CoreException('The saved unlock key could not be removed.');
@@ -363,6 +367,27 @@ class VaultController extends ChangeNotifier {
 
   Future<void> initialize() async {
     preferences = await SharedPreferences.getInstance();
+    if (Platform.isIOS && preferences!.containsKey('lastPath')) {
+      try {
+        await restoreIosVaultPaths(
+          preferences!,
+          await vaultDocumentsDirectory(),
+          hasSavedKey: (id) async {
+            try {
+              return await platform
+                  .invoke<bool>('hasUnlockSecret', {'vaultId': id})
+                  .timeout(nativeMetadataTimeout);
+            } catch (_) {
+              return null;
+            }
+          },
+        );
+      } on FileSystemException {
+        // Never block startup if iOS has not made protected files available.
+      } on MissingPlatformDirectoryException {
+        // Keep the original references if Documents is temporarily unavailable.
+      }
+    }
     lastPath = preferences!.getString('lastPath') ?? '';
     lockMinutes = preferences!.getInt('lockMinutes') ?? 5;
     backgroundLock = preferences!.getBool('backgroundLock') ?? true;
@@ -531,7 +556,7 @@ class VaultController extends ChangeNotifier {
         if (remember && fingerprintAuthorization != null) {
           try {
             final stored = await _biometricCall<bool>('storeUnlockSecret', {
-              'vaultId': path,
+              'vaultId': _unlockId(path),
               'secret': password,
               'allowWeak': allowWeak,
               'authorization': fingerprintAuthorization,
@@ -555,7 +580,7 @@ class VaultController extends ChangeNotifier {
           bool? stored;
           try {
             stored = await _biometricCall<bool>('storeUnlockSecret', {
-              'vaultId': path,
+              'vaultId': _unlockId(path),
               'secret': password,
               'allowWeak': allowWeak,
             });
@@ -634,7 +659,7 @@ class VaultController extends ChangeNotifier {
               throw PlatformException(code: 'weaker_unlock_disabled');
             }
             password = await _biometricCall<String>('readUnlockSecret', {
-              'vaultId': path,
+              'vaultId': _unlockId(path),
               'allowWeak': allowWeak,
             });
           } on PlatformException catch (e) {
@@ -748,7 +773,7 @@ class VaultController extends ChangeNotifier {
           try {
             await core.call('save');
           } catch (_) {
-            final directory = await getApplicationDocumentsDirectory();
+            final directory = await vaultDocumentsDirectory();
             recoveryPath =
                 '${directory.path}/RW-Pass-Recovery-${DateTime.now().microsecondsSinceEpoch}.kdbx';
             await core.call('save_as', {'path': recoveryPath});
@@ -1417,6 +1442,22 @@ class VaultController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  String _autofillOfferKey(String path) => 'autofillOffered:${_unlockId(path)}';
+
+  bool get shouldOfferAutofill {
+    final path = vault?.path;
+    return path != null &&
+        preferences != null &&
+        !autofill &&
+        autofillInfo['available'] == true &&
+        biometric['available'] == true &&
+        preferences!.getBool(_autofillOfferKey(path)) != true;
+  }
+
+  Future<void> dismissAutofillOffer(String path) async {
+    await preferences?.setBool(_autofillOfferKey(path), true);
+  }
+
   Future<void> publishAutofill() async {
     if (vault == null) return;
     final result = await platform.invoke<bool>('publishAutofill', {
@@ -1449,6 +1490,7 @@ class VaultController extends ChangeNotifier {
       }
       await publishAutofill();
       await preferences?.setString('autofillVault', publishedPath);
+      await dismissAutofillOffer(publishedPath);
     } else {
       if (await platform.invoke<bool>('clearAutofill') != true) {
         throw const CoreException(

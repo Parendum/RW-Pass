@@ -6,12 +6,13 @@ import 'package:flutter/foundation.dart'
     show LicenseRegistry, LicenseEntryWithLineBreaks, defaultTargetPlatform;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'core_bridge.dart';
 import 'models.dart';
 import 'vault_icon.dart';
 import 'vault_controller.dart';
+import 'ios_autofill_offer.dart';
+import 'ios_vault_paths.dart';
 import 'browser_bridge.dart';
 import 'desktop_window_service.dart';
 import 'saved_biometric_unlock_dialog.dart';
@@ -746,7 +747,15 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
     if (_openingVault || _quitting) return;
     _openingVault = true;
     try {
+      final previous = c.vault?.path;
       await _showOpenVault(create: create, path: path);
+      if (mounted &&
+          !_quitting &&
+          defaultTargetPlatform == TargetPlatform.iOS &&
+          c.vault != null &&
+          previous != c.vault!.path) {
+        await offerIosAutofill(context, c);
+      }
     } finally {
       _openingVault = false;
     }
@@ -763,7 +772,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
       chosen = selection?.files.single.path;
       if (chosen == null || !mounted) return;
       if (Platform.isAndroid || Platform.isIOS) {
-        final directory = await getApplicationDocumentsDirectory();
+        final directory = await vaultDocumentsDirectory();
         final copyPath =
             '${directory.path}/Imported-${DateTime.now().microsecondsSinceEpoch}.kdbx';
         await File(chosen).copy(copyPath);
@@ -775,7 +784,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
     }
     if (create) {
       if (Platform.isAndroid || Platform.isIOS) {
-        final directory = await getApplicationDocumentsDirectory();
+        final directory = await vaultDocumentsDirectory();
         chosen =
             '${directory.path}/Vault-${DateTime.now().millisecondsSinceEpoch}.kdbx';
       } else {
@@ -867,7 +876,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
                       },
                       icon: const Icon(Icons.fingerprint),
                       label: Text(
-                        'Unlock with ${biometricLabel.toLowerCase()}',
+                        'Unlock with ${biometricLabel == 'Fingerprint' ? 'fingerprint' : biometricLabel}',
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -956,8 +965,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
                       String? selectedPath = selected?.files.single.path;
                       if (selectedPath == null || !context.mounted) return;
                       if (Platform.isAndroid || Platform.isIOS) {
-                        final directory =
-                            await getApplicationDocumentsDirectory();
+                        final directory = await vaultDocumentsDirectory();
                         final durablePath =
                             '${directory.path}/Key-${DateTime.now().microsecondsSinceEpoch}.keyx';
                         await File(selectedPath).copy(durablePath);
@@ -1870,7 +1878,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
   Future<void> _saveCopy() async {
     String? path;
     if (Platform.isAndroid || Platform.isIOS) {
-      final directory = await getApplicationDocumentsDirectory();
+      final directory = await vaultDocumentsDirectory();
       path =
           '${directory.path}/Vault-copy-${DateTime.now().millisecondsSinceEpoch}.kdbx';
     } else {
@@ -2908,7 +2916,7 @@ class _SettingsState extends State<_Settings> {
     }
     String? path;
     if (Platform.isAndroid || Platform.isIOS) {
-      final directory = await getApplicationDocumentsDirectory();
+      final directory = await vaultDocumentsDirectory();
       path =
           '${directory.path}/Remote-${DateTime.now().millisecondsSinceEpoch}.kdbx';
     } else {

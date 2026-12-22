@@ -51,17 +51,19 @@ Build: `scripts/build-linux.sh --release`. It compiles Rust first and packages `
 
 ## Apple
 
-`RWKeychain.swift` is shared between the app and iOS extension. Items use `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` and `.biometryCurrentSet`; biometric enrollment changes invalidate access. A fresh LAContext with zero Touch ID reuse duration is created on every read. Authentication is enforced by Keychain access control; disabling/changing a UI check cannot bypass it. No password/passcode fallback is configured. The containing app and extension share only the named Keychain access group, not a plaintext app-group container.
+The iOS app and credential provider share a Keychain access group. Both use `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` and `.biometryCurrentSet`. Before retrieving a saved vault key or the AutoFill snapshot, RW Pass explicitly requests biometrics with a fresh `LAContext`, zero Touch ID reuse duration and no passcode fallback. The same context accompanies the protected Keychain query. An iOS 26 simulator returned protected data without a prompt when relying on the Keychain query alone. Always [test rejection and cancellation](QA.md#ios-password-autofill-in-simulator) alongside successful reads. Verify enrollment changes and hardware enforcement on a physical iPhone.
 
-On macOS, a noninteractive metadata query may return `errSecInteractionNotAllowed` for a protected item, including attribute-only and persistent-reference queries. This status is treated only as a protected/unavailable candidate for the unlock UI. A locked Data Protection Keychain can return the same status for a missing item, so it is not proof of exact presence or successful authentication. `errSecItemNotFound` still means absent; missing-entitlement, authentication-failure and cancellation errors remain errors. The probe never retrieves a secret or changes an item. Unlock still requires the existing biometric-protected read and Rust vault password validation; a failed probe/read never deletes or rewrites the saved key. Exercise physical Touch ID scanning and the complete unlock flow separately on enrolled hardware. iOS retains its existing presence-query error handling. See [Apple's explanation of Data Protection Keychain errors](https://developer.apple.com/forums/thread/724013).
+In the macOS and iOS apps, a noninteractive metadata query may return `errSecInteractionNotAllowed` for a protected item, including attribute-only and persistent-reference queries. This status is treated only as a protected/unavailable candidate for the unlock UI. A locked Data Protection Keychain can return the same status for a missing item, so it is not proof of exact presence or successful authentication. `errSecItemNotFound` still means absent; missing-entitlement, authentication-failure and cancellation errors remain errors. The probe never retrieves a secret or changes an item. Unlock still requires the existing biometric-protected read and Rust vault password validation; a failed probe/read never deletes or rewrites the saved key. Exercise physical Touch ID scanning and the complete unlock flow separately on enrolled hardware. See [Apple's explanation of Data Protection Keychain errors](https://developer.apple.com/forums/thread/724013).
 
-The iOS project contains an actual CredentialProvider target, target dependency, Embed App Extensions phase, extension Info.plist and AutoFill/keychain entitlements. The extension rejects noninteractive access with `userInteractionRequired`; interactive access reads the protected snapshot through Keychain and lists matching credentials after authentication. Domain matching is exact (subdomains are separate), and direct identity requests validate both the record ID and service host. Credential identities published to the OS contain service/user/record metadata, never passwords.
+The iOS project contains an actual CredentialProvider target, target dependency, Embed App Extensions phase, extension Info.plist and AutoFill/keychain entitlements. The extension rejects noninteractive access with `userInteractionRequired`. For interactive requests it waits until its view is visible, evaluates biometric authentication with a fresh `LAContext`, then supplies that context to the protected Keychain read. A cancelled or superseded request cannot populate the credential list. Closing the picker discards the in-memory entries. Domain matching is exact (subdomains are separate), and direct identity requests validate both the record ID and service host. Credential identities published to the OS contain service/user/record metadata, never passwords.
+
+On iPhone and iPad, the first successful unlock with biometrics available offers AutoFill for that vault. **Open Settings** enables choosing RW Pass as a system provider. **Enable AutoFill** publishes the vault. **Not now** dismisses the offer for this local file. After an iOS update the app checks that the same file exists in its current Documents directory and keeps the original Keychain identifier.
 
 On mobile, open **Settings → Autofill** to publish or clear the vault and open the system provider settings. Publishing is explicit opt-in and creates a Keychain-protected snapshot independent of the unlocked Rust process. It remains available while the main app is locked/backgrounded. Refresh the snapshot after edits; clear it when disabling AutoFill/removing that vault. The snapshot contains the most recently published vault's entries and is not automatically synchronized by the extension. Disabling the provider in iOS Settings stops suggestions, but use the app's clear operation to remove its Keychain snapshot.
 
 Physical-device setup:
 
-1. In Xcode, select the same Apple developer team for Runner and CredentialProvider.
+1. Configure the [local Apple signing team](#apple-development-signing). In Xcode, check that Runner and CredentialProvider inherit the same team.
 2. Register `wang.ruiz.rwpass` and `wang.ruiz.rwpass.CredentialProvider`, with the AutoFill Credential Provider capability and shared keychain group `$(AppIdentifierPrefix)wang.ruiz.rwpass.shared` on both provisioning profiles.
 3. Build/sign on a device with a passcode and enrolled Face ID/Touch ID. Select RW Pass in the system's Password AutoFill/Credential Providers settings, then publish from an unlocked vault.
 4. Verify cancellation returns no credential, enrollment change invalidates the item, and the provider still works after the app locks.
@@ -70,7 +72,7 @@ Unsigned simulator builds prove compilation, extension embedding and FFI integra
 
 The iOS scene installs an opaque native privacy cover immediately on resigning active and removes it on activation, independently of Dart background locking. This also covers the recent-app snapshot during biometric prompts without changing authentication state. Both Apple apps declare a local-network usage rationale for LAN SFTP; outgoing TCP is covered by [Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
 
-### macOS development signing
+### Apple development signing
 
 Build with `scripts/build-macos.sh --debug` for development or
 `scripts/build-macos.sh --release`. Store your own team setting in the ignored
@@ -83,8 +85,11 @@ RW_PASS_DEVELOPMENT_TEAM = YOUR_TEAM_ID
 The macOS Debug and Release configurations optionally include this file; Profile
 uses the Release configuration. Runner and RunnerTests resolve their development
 team from `RW_PASS_DEVELOPMENT_TEAM`, with no account-specific tracked default.
-This include applies to macOS only. Keep signing identities, account information,
-provisioning profiles and troubleshooting notes outside tracked files.
+The iOS project imports the same optional file through `Flutter/Signing.xcconfig`
+at the project level for Debug, Profile and Release. Runner and CredentialProvider
+inherit the same team. Xcode supplies the shared Keychain prefix. Simulator
+entitlements do not establish device provisioning. Keep signing identities,
+account information, profiles and troubleshooting notes outside tracked files.
 
 Open `app/macos/Runner.xcworkspace` in Xcode and sign in with your own Apple
 developer account. Runner and RunnerTests use automatic signing with
