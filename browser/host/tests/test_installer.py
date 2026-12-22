@@ -89,30 +89,30 @@ class InstallerTests(unittest.TestCase):
         self.assertTrue(manifest['path'].endswith('keepassxc-wrapper.exe'))
         self.assertEqual(len(registry.values), 1)
 
-    def test_chrome_only_fork_targets_exact_extension_and_preserves_firefox(self):
+    def test_chrome_migration_keeps_development_opt_in_and_preserves_firefox(self):
         self.args.protocol = 'rw_pass_browser'
         self.args.chromium_target = 'chrome'
+        self.args.chrome_id = 'bfkaillllbaegcjpoicjpjnbbdobigjf'
         self.install(platform='darwin')
         files = list(self.home.rglob('*.json'))
         expected = self.home / 'Library/Application Support/Google/Chrome/NativeMessagingHosts'
         self.assertEqual(files, [expected / (installer.FORK + '.json')])
         manifest = json.loads(files[0].read_text())
-        self.assertEqual(manifest['allowed_origins'], ['chrome-extension://' + 'a' * 32 + '/'])
+        store = 'chrome-extension://lgjckoaefalplkebalkheaklbbefgmlo/'
+        self.assertEqual(manifest['allowed_origins'], [store, f'chrome-extension://{self.args.chrome_id}/'])
         self.assertEqual(manifest['path'], str(self.folder / 'keepassxc-wrapper'))
         self.assertNotIn('allowed_extensions', manifest)
         self.args.chrome_id = None
-        with self.assertRaises(ValueError):
-            self.install(platform='darwin')
+        self.install(platform='darwin')
+        self.assertEqual(json.loads(files[0].read_text())['allowed_origins'], [store])
 
-    def test_store_registration_is_explicit_and_scoped_to_chrome(self):
+    def test_store_registration_is_scoped_to_chrome(self):
         self.args.protocol = 'rw_pass_browser'
         self.args.chromium_target = 'chrome'
-        self.args.chrome_store_id = 'b' * 32
-        self.args.chrome_id = None
-        store = 'chrome-extension://' + 'b' * 32 + '/'
+        store = 'chrome-extension://lgjckoaefalplkebalkheaklbbefgmlo/'
         dev = 'chrome-extension://' + 'a' * 32 + '/'
         for platform in ('darwin', 'linux', 'win32'):
-            for extra, expected in [(None, [store]), ('a' * 32, [store, dev]), ('b' * 32, [store])]:
+            for extra, expected in [(None, [store]), ('a' * 32, [store, dev]), (installer.FORK_CHROME, [store])]:
                 self.args.chrome_id = extra
                 registrations, manifests = installer.registration_plan(
                     self.args, self.home, platform, self.folder)
@@ -121,15 +121,26 @@ class InstallerTests(unittest.TestCase):
                 raw = (manifests[registration['value']] if platform == 'win32'
                        else registration['contents'])
                 self.assertEqual(json.loads(raw)['allowed_origins'], expected)
+
+    def test_store_argument_checks_identity_and_target(self):
+        self.args.protocol = 'rw_pass_browser'
+        self.args.chrome_id = None
+        self.args.chrome_store_id = installer.FORK_CHROME
         for target in (None, 'edge', 'chromium', 'brave'):
             self.args.chromium_target = target
             with self.assertRaises(ValueError):
                 self.install()
         self.args.chromium_target = 'chrome'
-        self.args.chrome_store_id = '*'
-        with self.assertRaises(ValueError):
-            self.install()
+        for wrong in ('*', 'b' * 32):
+            self.args.chrome_store_id = wrong
+            with self.assertRaises(ValueError):
+                self.install()
         self.assertFalse(self.folder.exists())
+        self.args.chrome_store_id = installer.FORK_CHROME
+        self.install()
+        manifest, = self.home.rglob('*.json')
+        self.assertEqual(json.loads(manifest.read_text())['allowed_origins'],
+                         [f'chrome-extension://{installer.FORK_CHROME}/'])
 
     def test_fork_edge_on_windows_only(self):
         self.args.protocol = 'rw_pass_browser'

@@ -11,7 +11,7 @@ with Chrome, Python 3, Rust/Cargo and Xcode Command Line Tools.
    a test vault and starts a loopback-only login form. Leave it running.
 
 ```sh
-python3 scripts/install-browser-host.py --protocol rw_pass_browser --chromium-target chrome --chrome-store-id <STORE_ID>
+python3 scripts/install-browser-host.py --protocol rw_pass_browser --chromium-target chrome
 python3 integration/chromium/fixture.py /Applications/rw_pass.app/Contents/Frameworks/librw_pass_core.dylib
 ```
 

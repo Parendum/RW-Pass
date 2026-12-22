@@ -48,8 +48,9 @@ for the test, then stop it with Ctrl+C. The loopback page blocks form submission
    stop offering matches. Already filled web fields belong to the page.
 5. Choose **Reopen database** from Chrome. Verify the native dialog appears,
    cancel once, then unlock and check that suggestions resume.
-6. Confirm the Chrome host allows only the intended ID, Firefox still has
-   its own registration, and the Safari resources and signed XPI are unchanged.
+6. Confirm the Chrome development host allows exactly the unpacked ID and
+   the Parendum store ID, Firefox still has its own registration, and the
+   Safari resources and signed XPI are unchanged.
 
 ## Chrome Web Store package
 

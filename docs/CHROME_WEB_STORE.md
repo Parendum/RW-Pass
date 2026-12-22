@@ -25,7 +25,7 @@ Files appear in `artifacts/chrome-store/`. Keep generated files out of Git.
 | `*.zip.sha256` | Verify locally and record alongside the commit and item ID. |
 | `*-source.zip` | Provide the matching extension sources and build scripts to recipients. Include the GPLv3 notices and upstream source references. Extract and run `python3 scripts/package-chromium.py --store` to rebuild. |
 | `*-review.zip` | Companion source kit for testers. Includes the native host installer, Rust sources and the synthetic fixture. Provide the tested desktop app separately. |
-| `listing.md`, `review.md` | Dashboard copy. Substitute the verified links and store ID before use. |
+| `listing.md`, `review.md` | Dashboard copy. Substitute the verified download links before use. |
 | `store-128.png` | Listing icon. Original RW Pass SVG rendered at 96 × 96 with 16 px transparent padding. |
 | `en-*.png`, `es-*.png` | Generate with the [browser check](QA.md#chrome-web-store-package). Use the matching pair for each language. |
 | `privacy.html`, `help.html` | Host together at stable public HTTPS URLs managed by Parendum. Both are also available offline inside the extension. |
@@ -41,28 +41,25 @@ same store item for all updates to keep its identity and existing pairings.
    using Parendum's Google publisher account. Confirm the publisher identity,
    registration, verified contact email, two-step verification and the applicable
    trader declaration. Keep account data and tokens out of Git.
-2. Select Parendum before **New item**. Upload the extension ZIP and keep the
-   item in draft. Copy its 32-letter item ID from the dashboard. Verify the
-   publisher and item before trusting an ID. Do not use the development ID.
-3. Set `STORE_ID` to that value. From the repository or extracted review kit,
-   as the OS user running Chrome, preview and install the bridge with Python
-   and Rust/Cargo. Omit the preview command for routine installs.
+2. Select Parendum and open the existing **RW Pass Browser** item
+   `lgjckoaefalplkebalkheaklbbefgmlo`. For updates use **Package → Upload new
+   package** on this same item. Verify the ID matches `FORK_CHROME` in
+   `scripts/install-browser-host.py` before updating the registration.
+3. From the repository or extracted review kit, as the OS user running Chrome,
+   preview and install the bridge with Python and Rust/Cargo.
 
 ```sh
-python3 scripts/install-browser-host.py --protocol rw_pass_browser \
-  --chromium-target chrome --chrome-store-id "${STORE_ID:?Set the verified store ID}" --dry-run
-python3 scripts/install-browser-host.py --protocol rw_pass_browser \
-  --chromium-target chrome --chrome-store-id "${STORE_ID:?Set the verified store ID}"
+python3 scripts/install-browser-host.py --protocol rw_pass_browser --chromium-target chrome --dry-run
+python3 scripts/install-browser-host.py --protocol rw_pass_browser --chromium-target chrome
 ```
 
-Registration replaces the RW Pass Browser allowlist for Chrome only. The default
-accepts one exact origin. During development only, append
-`--chrome-id "$(python3 scripts/package-chromium.py)"` from the full checkout to
-allow both IDs. Use separate profiles. Running `--install chrome` on the unpacked
-build resets registration to development only. Return to the store-only command
-after migration. Never import or copy pairing secrets. Disable the unpacked copy,
-connect the store extension under a new name, test it, then revoke the old pairing
-in RW Pass. Future desktop installers must use the verified store ID.
+This replaces the RW Pass Browser allowlist for Chrome with the single store
+origin. The optional legacy `--chrome-store-id` argument checks the pinned ID.
+For development, `python3 scripts/package-chromium.py --install chrome` adds
+the unpacked ID alongside the store ID. Use separate profiles. Disable the
+unpacked copy, connect the store version under a new name, test it, revoke the
+old pairing in RW Pass and rerun the store-only installer. Keep pairing secrets
+in their original profile. Other browser registrations are independent.
 
 To test a draft locally, download the **public** key from **Package → View
 public key** and add its base64 body as `key` in a disposable extracted
@@ -81,7 +78,7 @@ the original upload unchanged. Use an isolated OS account for this test.
   product website, link it from the support page and verify both URLs while
   signed out. Supply the actual policy URL in the dashboard.
 - In **Test instructions**, paste the [review procedure](../browser/chromium/store/review.md)
-  after replacing the download URLs and ID. Check it on a clean machine first.
+  after replacing the download URLs. Check it on a clean machine first.
   The app must run outside the build machine. Keep review downloads accessible
   throughout review.
 - Select **Unlisted**, confirm intended regions and disable automatic publication
@@ -89,7 +86,7 @@ the original upload unchanged. Use an isolated OS account for this test.
   visibility in the submission summary. Submit for review when authorized.
 - After approval, publish, copy the dashboard's listing URL and test **Add to
   Chrome** in a clean profile with Developer mode off. Repeat the positive,
-  negative and lock checks before sharing. Record the ID and final URL in
+  negative and lock checks before sharing. Record the final URL in
   [browser setup](BROWSER.md#chromium) and wire the ID into desktop packaging.
   A rollback requires a corrected package with a higher version.
 

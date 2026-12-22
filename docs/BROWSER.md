@@ -11,14 +11,20 @@ Safari uses the extension and helper embedded in the signed macOS app.
 
 RW Pass Browser for Chromium uses the same content scripts, popup and native
 protocol as the Firefox build. Its Manifest V3 package has a separate service
-worker and a stable development ID. The installer authorizes exactly that
-extension ID. The development public key in `browser/chromium/development-key.txt`
-identifies an unpacked build. A store release must use the store's assigned
-identity and a matching native host registration.
+worker and a stable development ID derived from the public key in
+`browser/chromium/development-key.txt`.
 
 ### Chrome Web Store
 
-The [Parendum release guide](CHROME_WEB_STORE.md) covers the unlisted package,
+For the Parendum extension `lgjckoaefalplkebalkheaklbbefgmlo`, run this
+once per OS user with Python and Rust/Cargo from the repository or review kit.
+
+```sh
+python3 scripts/install-browser-host.py --protocol rw_pass_browser --chromium-target chrome
+```
+
+This authorizes just the store ID and replaces any prior Chrome development
+registration. The [Parendum release guide](CHROME_WEB_STORE.md) covers the unlisted package,
 store ID, bridge registration and migration. Once published, follow the shared
 listing link and choose **Add to Chrome**. Install the store bridge for your OS
 account, disable the unpacked copy and follow steps 2–4 below in each profile.
@@ -28,8 +34,8 @@ Chrome manages store updates. The following unpacked procedure is for developmen
 
 Install [RW Pass for desktop](DEVELOPMENT.md), Python 3.8+ and Rust with Cargo.
 From an up-to-date checkout, run this once as the user who runs Chrome. It
-creates the unpacked extension, builds the native host and registers the
-extension ID for Google Chrome only.
+creates the unpacked extension, builds the native host and authorizes both
+the development ID and the store ID in Google Chrome.
 
 ```sh
 python3 scripts/package-chromium.py --install chrome

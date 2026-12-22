@@ -21,6 +21,7 @@ import tempfile
 OFFICIAL = 'org.keepassxc.keepassxc_browser'
 OWN = 'wang.ruiz.rw_pass'
 FORK = 'wang.ruiz.rw_pass_browser'
+FORK_CHROME = 'lgjckoaefalplkebalkheaklbbefgmlo'  # Parendum's Chrome Web Store item
 FORK_FIREFOX = 'rw-pass-browser@ruiz.wang'
 OFFICIAL_CHROME = 'oboonakemofpalcgghocfoadofidjkkk'
 OFFICIAL_FIREFOX = 'keepassxc-browser@keepassxc.org'
@@ -156,14 +157,16 @@ def registration_plan(args, home, platform, folder, config=None):
     registrations = []
     manifests = {}
     target = getattr(args, 'chromium_target', None)
-    store_id = getattr(args, 'chrome_store_id', None)
-    if store_id is not None:
-        if (args.protocol != 'rw_pass_browser' or target != 'chrome'
-                or not re.fullmatch('[a-p]{32}', store_id)):
-            raise ValueError('--chrome-store-id requires a valid ID, --protocol rw_pass_browser '
-                             'and --chromium-target chrome')
-    elif target and (args.protocol != 'rw_pass_browser' or not args.chrome_id):
-        raise ValueError('--chromium-target requires --protocol rw_pass_browser and a Chrome ID')
+    # Only Chrome's targeted registration gets the Parendum store identity.
+    # Older release scripts supplied this ID explicitly. Check it if provided.
+    store_id = FORK_CHROME if target == 'chrome' else None
+    requested = getattr(args, 'chrome_store_id', None)
+    if requested is not None and requested != store_id:
+        raise ValueError('--chrome-store-id must match Parendum’s ID and requires --chromium-target chrome')
+    if target and args.protocol != 'rw_pass_browser':
+        raise ValueError('--chromium-target requires --protocol rw_pass_browser')
+    if target and not (store_id or args.chrome_id):
+        raise ValueError('This browser requires an explicit --chrome-id')
     browsers = ('chrome', 'chromium', 'edge', 'brave')
     if target == 'brave' and platform == 'win32':
         raise ValueError('Brave registration on Windows is not configured')
@@ -344,9 +347,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--chrome-id', help='ID of the unpacked RW Pass Chromium extension')
     parser.add_argument('--chrome-store-id',
-                        help='Verified store ID. Add --chrome-id only for dual development use')
+                        help='Optional check against the built-in RW Pass Browser Chrome Web Store ID')
     parser.add_argument('--chromium-target', choices=['chrome', 'chromium', 'edge', 'brave'],
-                        help='Register only this browser for RW Pass Browser, leaving Firefox untouched')
+                        help='Register only this browser. Chrome includes the Parendum store ID automatically')
     parser.add_argument('--protocol', choices=['rw_pass', 'rw_pass_browser', 'keepassxc', 'both'], default='rw_pass')
     parser.add_argument('--keepassxc-chrome-id', help='Optional explicitly trusted unpacked official extension ID')
     parser.add_argument('--takeover-keepassxc', action='store_true', help='Back up and replace existing KeePassXC registrations')
