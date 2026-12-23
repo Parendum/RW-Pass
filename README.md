@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://parendum.github.io/RW-Pass/">Website</a> ·
-  <a href="https://parendum.github.io/RW-Pass/en/support/">Support</a> ·
+  <a href="https://rwpass.parendum.com/">Website</a> ·
+  <a href="https://rwpass.parendum.com/en/support/">Support</a> ·
   <a href="#features">Features</a> ·
   <a href="#platforms">Platforms</a> ·
   <a href="#installation">Installation</a> ·

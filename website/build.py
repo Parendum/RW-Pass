@@ -165,5 +165,5 @@ def build(base):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--custom-domain', action='store_true')
+    parser.add_argument('--custom-domain', action=argparse.BooleanOptionalAction, default=True)
     build(CUSTOM if parser.parse_args().custom_domain else PAGES)

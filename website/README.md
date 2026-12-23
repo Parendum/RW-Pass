@@ -1,6 +1,6 @@
 # RW Pass website
 
-GitHub Pages serves the root of `gh-pages` at <https://parendum.github.io/RW-Pass/>.
+GitHub Pages serves the root of `gh-pages` at <https://rwpass.parendum.com/>.
 The default branch stores the site generator, copy and assets. Nothing under
 `artifacts/` is published automatically. Only the generated website tree goes
 to the Pages branch. No app, store upload, token or deployment key is required.
@@ -30,7 +30,7 @@ python3 -m http.server 8745 --bind 127.0.0.1 --directory artifacts/website
 
 Open <http://127.0.0.1:8745/>. Check both languages, narrow screens, keyboard
 focus, FAQ expansion, external links and the packages on the licenses page.
-Use the custom-domain flag described below for every build after cutover.
+The default build includes the custom domain. Use the same command for updates.
 
 ## Deploy an update
 
@@ -57,30 +57,34 @@ the CDN refresh. For rollback, revert the relevant deployment commit in the
 Pages clone and push the new commit. Preserve the active CNAME during rollback.
 GitHub Pages must use Deploy from a branch, gh-pages, / (root), Enforce HTTPS.
 
-## Domain cutover
+## Domain and HTTPS
 
-1. Verify parendum.com under the Parendum organization's Pages settings with
-   the TXT challenge shown by GitHub. Keep the verification record.
-2. Coordinate the switch with DNS access. Build with
-   `python3 website/build.py --custom-domain`, run the checks and deploy.
-   This adds CNAME and changes the canonical URLs, language alternates, Open
-   Graph and sitemap. Confirm the repository's Pages custom domain is
-   `rwpass.parendum.com` before pointing DNS at GitHub. The old project URL
-   will redirect, so avoid switching while reviewers rely on it.
-3. In the OVH zone for parendum.com set only the host `rwpass` to CNAME
-   `parendum.github.io.` with no path. Check for an explicit conflicting record.
-   Do not change the apex or wildcard. Verify with
-   `dig +short rwpass.parendum.com CNAME`.
-4. Wait for the certificate, enable Enforce HTTPS and run the live checks.
-   Replace the homepage URL in the repository settings, README, store guide
-   and store listings. Confirm old links redirect to the correct paths.
-   GitHub Pages serves robots.txt at the host root only on the custom domain.
-   See [GitHub's DNS guide](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
+The Pages domain is `rwpass.parendum.com`. Keep the CNAME at the root of
+the published branch and the OVH `rwpass` CNAME pointing to
+`parendum.github.io.` (TTL 3600). Do not change the apex or wildcard.
+The generator sets the canonical links, alternates, Open Graph, robots.txt
+and sitemap from this domain. Only use `--no-custom-domain` to preview a
+return to the project path. Publishing that build would remove the CNAME.
+
+Check DNS and the certificate after a change with
+
+```sh
+dig +short rwpass.parendum.com CNAME
+gh api repos/Parendum/RW-Pass/pages --jq '[.cname,.https_certificate,.https_enforced]'
+curl -IL https://parendum.github.io/RW-Pass/en/browser/privacy/
+python3 website/check.py --live
+```
+
+For a future change, [verify ownership in the organization](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages),
+associate the new hostname with Pages before pointing DNS at GitHub, then
+wait for a valid certificate and enforce HTTPS. Update the repository
+homepage, README, store guide and external listings after testing redirects.
+See [GitHub's DNS guide](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
 
 ## Release and legal review
 
 - Chrome 1.10.4.1 is pinned to 9ebfc2f. Compare the exact uploaded ZIP to
-  [SHA256SUMS](https://parendum.github.io/RW-Pass/static/SHA256SUMS.txt) before
+  [SHA256SUMS](https://rwpass.parendum.com/static/SHA256SUMS.txt) before
   using the source and review URLs. The kit contains a bridge installer and a
   synthetic fixture. Provide the tested desktop build separately and complete
   [Chrome review instructions](../docs/CHROME_WEB_STORE.md). Check the actual

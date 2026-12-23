@@ -1,8 +1,8 @@
 # RW Pass Browser on Chrome Web Store
 
-[Public extension privacy policy](https://parendum.github.io/RW-Pass/en/browser/privacy/) ·
-[Support](https://parendum.github.io/RW-Pass/en/support/) ·
-[Versioned sources and review kit](https://parendum.github.io/RW-Pass/en/licenses/#source) ·
+[Public extension privacy policy](https://rwpass.parendum.com/en/browser/privacy/) ·
+[Support](https://rwpass.parendum.com/en/support/) ·
+[Versioned sources and review kit](https://rwpass.parendum.com/en/licenses/#source) ·
 [Site deployment and release checks](../website/README.md)
 
 Publish under **Parendum**, **Free**, **Distribution → Visibility → Unlisted**.
