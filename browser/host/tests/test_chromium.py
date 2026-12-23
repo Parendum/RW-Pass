@@ -95,6 +95,7 @@ class ChromiumBuild(unittest.TestCase):
                     self.assertNotIn(name, ['unrelated.js', 'development-key.txt'])
                     if name.endswith('.html'):
                         self.assertNotIn(b'github.com/iruizr7', package.read(name))
+                        self.assertNotIn(b'github.com/Parendum/RW-Pass', package.read(name))
                     if name.endswith('messages.json'):
                         message = json.loads(package.read(name))['extensionDescription']['message']
                         self.assertLessEqual(len(message), 132)

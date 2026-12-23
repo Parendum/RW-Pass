@@ -21,7 +21,7 @@ def prepare(out, assets, manifest, replace):
     # diagnostic text is a user click. Only unsupported auto-type used cookies.
     for permission in ('activeTab', 'tabs', 'clipboardWrite', 'cookies'):
         manifest['permissions'].remove(permission)
-    manifest.pop('homepage_url')  # Private checkout. Bundle help for offline use.
+    manifest.pop('homepage_url')  # Bundle help for offline use.
     manifest['icons']['128'] = 'icons/store-128.png'
     shutil.copyfile(assets / 'icon-128.png', out / manifest['icons']['128'])
     manifest['content_security_policy'] = {
@@ -80,7 +80,7 @@ def prepare(out, assets, manifest, replace):
         for suffix, target in [('/blob/master/docs/BROWSER.md#chromium', 'help.html'),
                                ('/issues/new', 'help.html#support'), ('/issues', 'help.html#support'),
                                ('#readme', 'privacy.html'), ('', 'help.html')]:
-            text = text.replace('https://github.com/iruizr7/RW-Pass' + suffix + '"', '../' + target + '"')
+            text = text.replace('https://github.com/Parendum/RW-Pass' + suffix + '"', '../' + target + '"')
         path.write_text(text, encoding='utf-8')
     for path in (out / '_locales').glob('*/messages.json'):
         texts = json.loads(path.read_text(encoding='utf-8'))

@@ -1,5 +1,10 @@
 # RW Pass Browser on Chrome Web Store
 
+[Public extension privacy policy](https://parendum.github.io/RW-Pass/en/browser/privacy/) ·
+[Support](https://parendum.github.io/RW-Pass/en/support/) ·
+[Versioned sources and review kit](https://parendum.github.io/RW-Pass/en/licenses/#source) ·
+[Site deployment and release checks](../website/README.md)
+
 Publish under **Parendum**, **Free**, **Distribution → Visibility → Unlisted**.
 Anyone who receives the URL can install the extension, including people who
 receive a forwarded link. Chrome still reviews the item. Each profile needs

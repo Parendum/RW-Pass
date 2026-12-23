@@ -1,0 +1,11 @@
+Seguridad
+La base de datos es un archivo cifrado. Al abrirlo, RW Pass necesita acceder a las entradas en memoria. Bloquéalo cuando termines y protege tu sesión del sistema.
+<h2>Archivo y clave maestra</h2>
+<p>La interfaz usa Flutter y el núcleo en Rust abre archivos KDBX 3 y 4. Al guardar en KDBX 4.1 vuelve a abrir en memoria los datos cifrados y los compara antes de sustituir el archivo. El proyecto está en desarrollo y el núcleo no ha pasado una auditoría independiente. Prueba los cambios en una copia.</p>
+<h2>Dispositivo y navegador</h2>
+<p>El desbloqueo opcional protege un secreto con el llavero de Apple o Android Keystore. En Linux y Windows la protección depende en mayor medida de tu cuenta del sistema. Evita equipos compartidos o comprometidos. El autorrelleno móvil utiliza una copia protegida que puede sobrevivir al bloqueo.</p>
+<p>RW Pass Browser utiliza un puente local con mensajes cifrados y autorización por base. Un perfil emparejado puede obtener todas las coincidencias mientras la base esté abierta. Las búsquedas pueden incluir subdominios hermanos con el mismo protocolo y puerto. Revisa la dirección antes de rellenar. Los procesos que se ejecutan como tu usuario quedan fuera de este aislamiento.</p>
+<h2>Sincronización</h2>
+<p>SFTP transporta archivos cifrados a tu servidor. Verifica su huella por otro canal. Si dos dispositivos cambian la base, revisa ambas copias antes de resolver el conflicto. <a href="{{repo}}/blob/master/docs/CORE.md">Detalles técnicos</a>.</p>
+<h2 id="report">Comunicar una vulnerabilidad</h2>
+<p>Escribe en privado a <a href="mailto:info@parendum.com?subject=RW%20Pass%20Security">info@parendum.com</a> con el asunto «RW Pass Security». Incluye versión, plataforma, impacto y pasos reproducibles con datos ficticios. Acuerda un canal seguro antes de enviar detalles sensibles. Evita publicar el problema en GitHub hasta coordinar su divulgación. Nunca envíes contraseñas, claves maestras, códigos de autenticación ni bases de datos.</p>

@@ -18,6 +18,8 @@
 </p>
 
 <p align="center">
+  <a href="https://parendum.github.io/RW-Pass/">Website</a> ·
+  <a href="https://parendum.github.io/RW-Pass/en/support/">Support</a> ·
   <a href="#features">Features</a> ·
   <a href="#platforms">Platforms</a> ·
   <a href="#installation">Installation</a> ·
@@ -167,8 +169,8 @@ Secrets stay in the encrypted KDBX file, codes are generated offline in the Rust
 ## Contributing
 
 Bug reports, improvements and documentation contributions are welcome. Use
-[Issues](https://github.com/iruizr7/RW-Pass/issues) for reproducible bugs and feature
-requests, and [pull requests](https://github.com/iruizr7/RW-Pass/pulls) for changes.
+[Issues](https://github.com/Parendum/RW-Pass/issues) for reproducible bugs and feature
+requests, and [pull requests](https://github.com/Parendum/RW-Pass/pulls) for changes.
 Include the platform, app revision and steps to reproduce using disposable data.
 
 Keep committed content limited to product code, documentation and synthetic test

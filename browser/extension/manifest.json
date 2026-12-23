@@ -4,7 +4,7 @@
     "version": "1.10.4.1",
     "description": "__MSG_extensionDescription__",
     "author": "RW Pass contributors",
-    "homepage_url": "https://github.com/iruizr7/RW-Pass",
+    "homepage_url": "https://github.com/Parendum/RW-Pass",
     "icons": {
         "16": "icons/rw-pass.svg",
         "32": "icons/rw-pass.svg",

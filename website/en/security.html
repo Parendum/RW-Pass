@@ -1,0 +1,11 @@
+Security
+Your vault is an encrypted file. RW Pass needs access to entries in memory while it is open. Lock it when you finish and protect your system session.
+<h2>File and master password</h2>
+<p>The Flutter interface uses a Rust core that opens KDBX 3 and 4 files. When saving KDBX 4.1, the core reopens the encrypted data in memory and compares it before replacing the file. The project is in development and the core has not undergone an independent audit. Test changes on a copy.</p>
+<h2>Device and browser</h2>
+<p>Optional device unlock protects a secret with Apple Keychain or Android Keystore. Linux and Windows rely more heavily on your system account. Avoid shared or compromised devices. Mobile autofill uses a protected snapshot that can survive locking.</p>
+<p>RW Pass Browser uses a local bridge with encrypted messages and per-vault authorization. A paired profile can receive all matches while the vault is unlocked. Matching may include sibling subdomains with the same scheme and port. Check the URL before filling. Processes running as your OS user are outside this isolation boundary.</p>
+<h2>Sync</h2>
+<p>SFTP carries encrypted files to your server. Verify its fingerprint independently. If two devices change the vault, check both copies before resolving the conflict. <a href="{{repo}}/blob/master/docs/CORE.md">Technical details</a>.</p>
+<h2 id="report">Report a vulnerability</h2>
+<p>Email <a href="mailto:info@parendum.com?subject=RW%20Pass%20Security">info@parendum.com</a> privately with the subject “RW Pass Security”. Include version, platform, impact and steps to reproduce with fictional data. Agree on a secure channel before sending sensitive details. Avoid public GitHub issues until disclosure is coordinated. Never send passwords, master keys, authentication codes or vaults.</p>
