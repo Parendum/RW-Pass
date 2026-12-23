@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Seguridad · RW Pass</title>
+<meta name="description" content="La base de datos es un archivo cifrado. Al abrirlo, RW Pass necesita acceder a las entradas en memoria. Bloquéalo cuando termines y protege tu sesión del sistema.">
+<meta name="theme-color" content="#062526">
+<link rel="canonical" href="https://parendum.github.io/RW-Pass/security/">
+<link rel="alternate" hreflang="es" href="https://parendum.github.io/RW-Pass/security/">
+<link rel="alternate" hreflang="en" href="https://parendum.github.io/RW-Pass/en/security/">
+<link rel="alternate" hreflang="x-default" href="https://parendum.github.io/RW-Pass/security/">
+<meta property="og:url" content="https://parendum.github.io/RW-Pass/security/">
+<meta property="og:locale" content="es_ES">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RW Pass">
+<meta property="og:title" content="Seguridad · RW Pass">
+<meta property="og:description" content="La base de datos es un archivo cifrado. Al abrirlo, RW Pass necesita acceder a las entradas en memoria. Bloquéalo cuando termines y protege tu sesión del sistema.">
+<meta property="og:image" content="https://parendum.github.io/RW-Pass/static/rw-pass.png">
+<meta property="og:image:alt" content="RW Pass">
+<link rel="icon" href="../static/rw-pass.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../static/rw-pass.png">
+<link rel="stylesheet" href="../static/site.css">
+</head>
+<body>
+<a href="#main" class="skip">Saltar al contenido</a>
+<header><div class="wrap top">
+<div class="brand"><a href="../"><img src="../static/rw-pass.svg" width="38" height="38" alt="">RW Pass</a></div>
+<nav aria-label="Principal"><a href="../downloads/">Descargas</a><a href="../security/" aria-current="page">Seguridad</a><a href="../privacy/">Privacidad</a><a href="../support/">Soporte</a></nav>
+<div class="tools">
+<a lang="en" hreflang="en" href="../en/security/" aria-label="EN · English"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>EN</a>
+<a class="git" href="https://github.com/Parendum/RW-Pass">GitHub <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+</div></div></header>
+<main id="main"><div class="wrap document"><article>
+        <div class="crumb"><a href="../">RW Pass</a> / Seguridad</div>
+        <h1>Seguridad</h1><p class="lead">La base de datos es un archivo cifrado. Al abrirlo, RW Pass necesita acceder a las entradas en memoria. Bloquéalo cuando termines y protege tu sesión del sistema.</p>
+        <h2>Archivo y clave maestra</h2>
+<p>La interfaz usa Flutter y el núcleo en Rust abre archivos KDBX 3 y 4. Al guardar en KDBX 4.1 vuelve a abrir en memoria los datos cifrados y los compara antes de sustituir el archivo. El proyecto está en desarrollo y el núcleo no ha pasado una auditoría independiente. Prueba los cambios en una copia.</p>
+<h2>Dispositivo y navegador</h2>
+<p>El desbloqueo opcional protege un secreto con el llavero de Apple o Android Keystore. En Linux y Windows la protección depende en mayor medida de tu cuenta del sistema. Evita equipos compartidos o comprometidos. El autorrelleno móvil utiliza una copia protegida que puede sobrevivir al bloqueo.</p>
+<p>RW Pass Browser utiliza un puente local con mensajes cifrados y autorización por base. Un perfil emparejado puede obtener todas las coincidencias mientras la base esté abierta. Las búsquedas pueden incluir subdominios hermanos con el mismo protocolo y puerto. Revisa la dirección antes de rellenar. Los procesos que se ejecutan como tu usuario quedan fuera de este aislamiento.</p>
+<h2>Sincronización</h2>
+<p>SFTP transporta archivos cifrados a tu servidor. Verifica su huella por otro canal. Si dos dispositivos cambian la base, revisa ambas copias antes de resolver el conflicto. <a href="https://github.com/Parendum/RW-Pass/blob/master/docs/CORE.md">Detalles técnicos</a>.</p>
+<h2 id="report">Comunicar una vulnerabilidad</h2>
+<p>Escribe en privado a <a href="mailto:info@parendum.com?subject=RW%20Pass%20Security">info@parendum.com</a> con el asunto «RW Pass Security». Incluye versión, plataforma, impacto y pasos reproducibles con datos ficticios. Acuerda un canal seguro antes de enviar detalles sensibles. Evita publicar el problema en GitHub hasta coordinar su divulgación. Nunca envíes contraseñas, claves maestras, códigos de autenticación ni bases de datos.</p>
+
+        </article><aside><h2>Más información</h2>
+        <a href="../downloads/">Descargas</a><a href="../privacy/">Privacidad</a><a href="../support/">Soporte</a><a href="../browser/privacy/">Privacidad de RW Pass Browser</a><a href="../data-deletion/">Eliminación de datos</a><a href="../licenses/">Licencias</a><a href="../terms/">Términos de uso</a><a href="../legal/">Aviso legal</a>
+        </aside></div></main>
+<footer><div class="wrap bottom">
+<div><div class="brand"><a href="../"><img src="../static/rw-pass.svg" width="38" height="38" alt="">RW Pass</a></div><p>© 2026 <a href="https://parendum.com/">Parendum OÜ</a></p></div>
+<div><h2>Producto</h2><a href="../downloads/">Descargas</a><a href="../security/" aria-current="page">Seguridad</a><a href="../support/">Soporte</a><a href="../licenses/">Licencias</a></div><div><h2>Privacidad</h2><a href="../privacy/">Privacidad de la app</a><a href="../browser/privacy/">Privacidad de RW Pass Browser</a><a href="../data-deletion/">Eliminación de datos</a></div><div><h2>Información legal</h2><a href="../terms/">Términos de uso</a><a href="../legal/">Aviso legal</a></div></div></footer>
+</body></html>

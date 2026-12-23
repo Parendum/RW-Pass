@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://parendum.github.io/RW-Pass/sitemap.xml

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Eliminación de datos · RW Pass</title>
+<meta name="description" content="RW Pass no crea cuentas. Para borrar tus datos, revisa cada dispositivo, perfil de navegador y servidor que hayas utilizado.">
+<meta name="theme-color" content="#062526">
+<link rel="canonical" href="https://parendum.github.io/RW-Pass/data-deletion/">
+<link rel="alternate" hreflang="es" href="https://parendum.github.io/RW-Pass/data-deletion/">
+<link rel="alternate" hreflang="en" href="https://parendum.github.io/RW-Pass/en/data-deletion/">
+<link rel="alternate" hreflang="x-default" href="https://parendum.github.io/RW-Pass/data-deletion/">
+<meta property="og:url" content="https://parendum.github.io/RW-Pass/data-deletion/">
+<meta property="og:locale" content="es_ES">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RW Pass">
+<meta property="og:title" content="Eliminación de datos · RW Pass">
+<meta property="og:description" content="RW Pass no crea cuentas. Para borrar tus datos, revisa cada dispositivo, perfil de navegador y servidor que hayas utilizado.">
+<meta property="og:image" content="https://parendum.github.io/RW-Pass/static/rw-pass.png">
+<meta property="og:image:alt" content="RW Pass">
+<link rel="icon" href="../static/rw-pass.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../static/rw-pass.png">
+<link rel="stylesheet" href="../static/site.css">
+</head>
+<body>
+<a href="#main" class="skip">Saltar al contenido</a>
+<header><div class="wrap top">
+<div class="brand"><a href="../"><img src="../static/rw-pass.svg" width="38" height="38" alt="">RW Pass</a></div>
+<nav aria-label="Principal"><a href="../downloads/">Descargas</a><a href="../security/">Seguridad</a><a href="../privacy/">Privacidad</a><a href="../support/">Soporte</a></nav>
+<div class="tools">
+<a lang="en" hreflang="en" href="../en/data-deletion/" aria-label="EN · English"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>EN</a>
+<a class="git" href="https://github.com/Parendum/RW-Pass">GitHub <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+</div></div></header>
+<main id="main"><div class="wrap document"><article>
+        <div class="crumb"><a href="../">RW Pass</a> / Eliminación de datos</div>
+        <h1>Eliminación de datos</h1><p class="lead">RW Pass no crea cuentas. Para borrar tus datos, revisa cada dispositivo, perfil de navegador y servidor que hayas utilizado.</p>
+        <p class="note"><strong>Antes de empezar</strong>, comprueba que puedes abrir cualquier copia que quieras conservar. Para borrar una base entera, desactiva las dos opciones automáticas de <strong>Settings → Sync</strong> en todos los dispositivos y espera a que termine cualquier transferencia. Retira los accesos antes de borrar el archivo.</p>
+<h2>Eliminar una sola credencial</h2>
+<p>Desbloquea la base, selecciona la entrada, elige <strong>Delete entry</strong> y confirma. Comprueba el guardado. Si vas a seguir usando la base sincronizada, sincroniza el cambio y verifica los demás dispositivos. Actualiza el autorrelleno. Las copias anteriores pueden conservar la entrada. Borrar una contraseña en RW Pass no la cambia en el sitio web.</p>
+<h2>Retirar la biometría y el autorrelleno</h2>
+<ol><li>En cada base con desbloqueo biométrico, abre <strong>Settings → Security → Remove saved unlock secret</strong>. Comprueba que se confirma la eliminación. Esto deja intactas tus huellas y tu rostro registrados en el sistema.</li>
+<li>En Android o iOS abre la última base publicada, ve a <strong>Settings → Autofill</strong> y desactiva <strong>Publish this vault to system autofill</strong>. Comprueba que no hay errores. Después desmarca RW Pass en los ajustes de autorrelleno del sistema. Desactivar solo el proveedor no borra la copia protegida.</li></ol>
+<h2 id="browser">Revocar navegadores</h2>
+<p>En cada base abierta, ve a <strong>Settings → Browser → Connected browsers</strong>, pulsa <strong>Remove</strong> y confirma para cada perfil. Si mantienes la base, guarda y propaga la revocación a las demás copias activas. Retira también la conexión en las opciones de la extensión. Cierra las pestañas con datos rellenados, desinstala la extensión de cada perfil y sal del navegador. Revisa las contraseñas que el navegador haya guardado por su cuenta.</p>
+<h2>Borrar archivos locales y cachés</h2>
+<p>Bloquea la base y sal de RW Pass, incluida la bandeja del sistema. En el gestor de archivos, elimina el <code>.kdbx</code> elegido, su caché cifrada si es independiente, los archivos asociados <code>.rwpass-sync.json</code> y las copias <code>.rwpass-backup-….kdbx</code> que ya no necesites. Revisa exportaciones, descargas, historial del portapapeles, papelera y versiones del almacenamiento en la nube.</p>
+<p>En móvil, la importación crea una copia dentro de la aplicación. Elimina aparte el original y las exportaciones. Para borrar los datos internos inaccesibles, usa la opción de borrar almacenamiento en Android o eliminar la app con sus datos en iOS. Esto afecta a todas las bases internas.</p>
+<h2>Retirar archivos del servidor SFTP</h2>
+<p>Con un cliente SFTP, comprueba la ruta configurada y elimina el archivo remoto y sus copias <code>.rwpass-backup-….kdbx</code>. El valor 0 en la rotación conserva todas las copias. Consulta con el administrador por instantáneas y retención del servidor. Si añadiste una clave SSH exclusiva de RW Pass, retira su línea de <code>authorized_keys</code> y elimina la clave local cuando ya no se utilice.</p>
+<h2>Desinstalar y comprobar qué queda</h2>
+<p>Usa el desinstalador del sistema o elimina la aplicación. En iOS elige eliminar, no descargar o desinstalar conservando documentos. En escritorio revisa preferencias, llavero y carpetas de datos de RW Pass. El puente instalado aparte puede permanecer. Para identificar su registro usa el <a href="https://github.com/Parendum/RW-Pass/blob/master/scripts/install-browser-host.py">instalador</a> con <code>--protocol rw_pass_browser --dry-run</code>. Retira solo los registros de <code>wang.ruiz.rw_pass_browser</code> y sus binarios sin uso en <code>~/.rw-pass/bin</code> o <code>%LOCALAPPDATA%/RWPass/bin</code>.</p>
+<p>La desinstalación puede dejar elementos del llavero, archivos externos, copias del sistema o del proveedor y datos en otros dispositivos. Repite la revisión en cada ubicación. Si quedan elementos protegidos que no puedes gestionar, consulta al soporte del sistema. Parendum no tiene acceso remoto para borrarlos. Para eliminar correos de soporte contacta con <a href="mailto:info@parendum.com">info@parendum.com</a> sin enviar la base.</p>
+
+        </article><aside><h2>Más información</h2>
+        <a href="../downloads/">Descargas</a><a href="../security/">Seguridad</a><a href="../privacy/">Privacidad</a><a href="../support/">Soporte</a><a href="../browser/privacy/">Privacidad de RW Pass Browser</a><a href="../licenses/">Licencias</a><a href="../terms/">Términos de uso</a><a href="../legal/">Aviso legal</a>
+        </aside></div></main>
+<footer><div class="wrap bottom">
+<div><div class="brand"><a href="../"><img src="../static/rw-pass.svg" width="38" height="38" alt="">RW Pass</a></div><p>© 2026 <a href="https://parendum.com/">Parendum OÜ</a></p></div>
+<div><h2>Producto</h2><a href="../downloads/">Descargas</a><a href="../security/">Seguridad</a><a href="../support/">Soporte</a><a href="../licenses/">Licencias</a></div><div><h2>Privacidad</h2><a href="../privacy/">Privacidad de la app</a><a href="../browser/privacy/">Privacidad de RW Pass Browser</a><a href="../data-deletion/" aria-current="page">Eliminación de datos</a></div><div><h2>Información legal</h2><a href="../terms/">Términos de uso</a><a href="../legal/">Aviso legal</a></div></div></footer>
+</body></html>

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Technical support · RW Pass</title>
+<meta name="description" content="For help with RW Pass or RW Pass Browser, email info@parendum.com with your app, operating system and browser versions.">
+<meta name="theme-color" content="#062526">
+<link rel="canonical" href="https://parendum.github.io/RW-Pass/en/support/">
+<link rel="alternate" hreflang="es" href="https://parendum.github.io/RW-Pass/support/">
+<link rel="alternate" hreflang="en" href="https://parendum.github.io/RW-Pass/en/support/">
+<link rel="alternate" hreflang="x-default" href="https://parendum.github.io/RW-Pass/support/">
+<meta property="og:url" content="https://parendum.github.io/RW-Pass/en/support/">
+<meta property="og:locale" content="en_US">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RW Pass">
+<meta property="og:title" content="Technical support · RW Pass">
+<meta property="og:description" content="For help with RW Pass or RW Pass Browser, email info@parendum.com with your app, operating system and browser versions.">
+<meta property="og:image" content="https://parendum.github.io/RW-Pass/static/rw-pass.png">
+<meta property="og:image:alt" content="RW Pass">
+<link rel="icon" href="../../static/rw-pass.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../static/rw-pass.png">
+<link rel="stylesheet" href="../../static/site.css">
+</head>
+<body>
+<a href="#main" class="skip">Skip to content</a>
+<header><div class="wrap top">
+<div class="brand"><a href="../../en/"><img src="../../static/rw-pass.svg" width="38" height="38" alt="">RW Pass</a></div>
+<nav aria-label="Main"><a href="../../en/downloads/">Downloads</a><a href="../../en/security/">Security</a><a href="../../en/privacy/">Privacy</a><a href="../../en/support/" aria-current="page">Support</a></nav>
+<div class="tools">
+<a lang="es" hreflang="es" href="../../support/" aria-label="ES · Español"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>ES</a>
+<a class="git" href="https://github.com/Parendum/RW-Pass">GitHub <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+</div></div></header>
+<main id="main"><div class="wrap document"><article>
+        <div class="crumb"><a href="../../en/">RW Pass</a> / Support</div>
+        <h1>Technical support</h1><p class="lead">For help with RW Pass or RW Pass Browser, email info@parendum.com with your app, operating system and browser versions.</p>
+        <p class="note"><strong>Never send passwords, master keys, authentication codes or vault databases to support.</strong> Avoid logs or screenshots containing personal information. Describe the issue with fictional examples.</p>
+<p><a href="mailto:info@parendum.com">Email info@parendum.com</a> · <a href="../../en/browser/privacy/">RW Pass Browser privacy</a></p>
+<h2>Frequently asked questions</h2>
+<details><summary>How do I install RW Pass?</summary><p>Visit <a href="../../en/downloads/">Downloads</a> and choose your platform. If only source code is available, follow the build guide or wait for an installer. The extension requires the desktop app.</p></details>
+<details><summary>How do I open or create a vault?</summary><p>On the welcome screen open or import a .kdbx file with its master password and key file if required. To create a vault, choose a new file, set a unique password and keep an encrypted backup elsewhere. Mobile imports create an internal copy.</p></details>
+<details><summary>Does RW Pass work with KeePass?</summary><p>RW Pass opens KDBX 3 and 4 and saves KDBX 4.1. Test a copy first, especially with extensions or custom fields. Check your other clients can open the result.</p></details>
+<details><summary>How do I configure SFTP?</summary><p>Under <strong>Settings → Sync</strong>, supply the host, port, username, authentication and path. Verify the SHA-256 fingerprint independently with your administrator before trusting it. Download a remote vault or link your local file to a new path with <strong>Save connection &amp; sync</strong>. Keep both copies if they conflict.</p></details>
+<details><summary>How do I enable Face ID or Touch ID?</summary><p>Set up device biometrics first. When entering your master password, enable biometric unlock for that vault and approve the system prompt. Keep your password and key file for future access.</p></details>
+<details><summary>How do I use autofill on Android and iOS?</summary><p>Unlock your vault and enable <strong>Settings → Autofill → Publish this vault to system autofill</strong>. Choose RW Pass as your system provider. Authenticate and check the destination before filling. Republish after editing entries.</p></details>
+<details id="pairing"><summary>How do I install and pair the extension?</summary><p>Install the extension and bridge using the <a href="https://github.com/Parendum/RW-Pass/blob/master/docs/BROWSER.md">browser setup guide</a>. Safari includes both in the signed macOS app. Enable <strong>Settings → Browser → Allow browser integration</strong>, choose RW Pass Browser and open your vault. Click <strong>Connect</strong> in the extension. Only approve requests you started and use a distinct name per profile.</p></details>
+<details><summary>Why can’t I connect to the native bridge?</summary><p>Keep RW Pass running. Check that the bridge was installed for the same OS user and browser. In Chrome check the installed extension ID, disable duplicate development copies and verify site access. Update the bridge when updating the app, restart the browser and pair again if access was revoked.</p></details>
+<details><summary>How do I recover a backup?</summary><p>Pause sync and duplicate the encrypted backup to a new path. Open it with the original password and key file. Verify its contents before replacing anything. Parendum has no recovery key.</p></details>
+<details><summary>How do I remove my data?</summary><p>Follow the <a href="../../en/data-deletion/">deletion guide</a> to clear saved keys, autofill snapshots, connections and local or remote files.</p></details>
+
+        </article><aside><h2>Learn more</h2>
+        <a href="../../en/downloads/">Downloads</a><a href="../../en/security/">Security</a><a href="../../en/privacy/">Privacy</a><a href="../../en/browser/privacy/">RW Pass Browser privacy</a><a href="../../en/data-deletion/">Data deletion</a><a href="../../en/licenses/">Licenses</a><a href="../../en/terms/">Terms of use</a><a href="../../en/legal/">Legal notice</a>
+        </aside></div></main>
+<footer><div class="wrap bottom">
+<div><div class="brand"><a href="../../en/"><img src="../../static/rw-pass.svg" width="38" height="38" alt="">RW Pass</a></div><p>© 2026 <a href="https://parendum.com/">Parendum OÜ</a></p></div>
+<div><h2>Product</h2><a href="../../en/downloads/">Downloads</a><a href="../../en/security/">Security</a><a href="../../en/support/" aria-current="page">Support</a><a href="../../en/licenses/">Licenses</a></div><div><h2>Privacy</h2><a href="../../en/privacy/">App privacy</a><a href="../../en/browser/privacy/">RW Pass Browser privacy</a><a href="../../en/data-deletion/">Data deletion</a></div><div><h2>Legal</h2><a href="../../en/terms/">Terms of use</a><a href="../../en/legal/">Legal notice</a></div></div></footer>
+</body></html>

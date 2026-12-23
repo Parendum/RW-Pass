@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Security · RW Pass</title>
+<meta name="description" content="Your vault is an encrypted file. RW Pass needs access to entries in memory while it is open. Lock it when you finish and protect your system session.">
+<meta name="theme-color" content="#062526">
+<link rel="canonical" href="https://parendum.github.io/RW-Pass/en/security/">
+<link rel="alternate" hreflang="es" href="https://parendum.github.io/RW-Pass/security/">
+<link rel="alternate" hreflang="en" href="https://parendum.github.io/RW-Pass/en/security/">
+<link rel="alternate" hreflang="x-default" href="https://parendum.github.io/RW-Pass/security/">
+<meta property="og:url" content="https://parendum.github.io/RW-Pass/en/security/">
+<meta property="og:locale" content="en_US">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RW Pass">
+<meta property="og:title" content="Security · RW Pass">
+<meta property="og:description" content="Your vault is an encrypted file. RW Pass needs access to entries in memory while it is open. Lock it when you finish and protect your system session.">
+<meta property="og:image" content="https://parendum.github.io/RW-Pass/static/rw-pass.png">
+<meta property="og:image:alt" content="RW Pass">
+<link rel="icon" href="../../static/rw-pass.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../static/rw-pass.png">
+<link rel="stylesheet" href="../../static/site.css">
+</head>
+<body>
+<a href="#main" class="skip">Skip to content</a>
+<header><div class="wrap top">
+<div class="brand"><a href="../../en/"><img src="../../static/rw-pass.svg" width="38" height="38" alt="">RW Pass</a></div>
+<nav aria-label="Main"><a href="../../en/downloads/">Downloads</a><a href="../../en/security/" aria-current="page">Security</a><a href="../../en/privacy/">Privacy</a><a href="../../en/support/">Support</a></nav>
+<div class="tools">
+<a lang="es" hreflang="es" href="../../security/" aria-label="ES · Español"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>ES</a>
+<a class="git" href="https://github.com/Parendum/RW-Pass">GitHub <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+</div></div></header>
+<main id="main"><div class="wrap document"><article>
+        <div class="crumb"><a href="../../en/">RW Pass</a> / Security</div>
+        <h1>Security</h1><p class="lead">Your vault is an encrypted file. RW Pass needs access to entries in memory while it is open. Lock it when you finish and protect your system session.</p>
+        <h2>File and master password</h2>
+<p>The Flutter interface uses a Rust core that opens KDBX 3 and 4 files. When saving KDBX 4.1, the core reopens the encrypted data in memory and compares it before replacing the file. The project is in development and the core has not undergone an independent audit. Test changes on a copy.</p>
+<h2>Device and browser</h2>
+<p>Optional device unlock protects a secret with Apple Keychain or Android Keystore. Linux and Windows rely more heavily on your system account. Avoid shared or compromised devices. Mobile autofill uses a protected snapshot that can survive locking.</p>
+<p>RW Pass Browser uses a local bridge with encrypted messages and per-vault authorization. A paired profile can receive all matches while the vault is unlocked. Matching may include sibling subdomains with the same scheme and port. Check the URL before filling. Processes running as your OS user are outside this isolation boundary.</p>
+<h2>Sync</h2>
+<p>SFTP carries encrypted files to your server. Verify its fingerprint independently. If two devices change the vault, check both copies before resolving the conflict. <a href="https://github.com/Parendum/RW-Pass/blob/master/docs/CORE.md">Technical details</a>.</p>
+<h2 id="report">Report a vulnerability</h2>
+<p>Email <a href="mailto:info@parendum.com?subject=RW%20Pass%20Security">info@parendum.com</a> privately with the subject “RW Pass Security”. Include version, platform, impact and steps to reproduce with fictional data. Agree on a secure channel before sending sensitive details. Avoid public GitHub issues until disclosure is coordinated. Never send passwords, master keys, authentication codes or vaults.</p>
+
+        </article><aside><h2>Learn more</h2>
+        <a href="../../en/downloads/">Downloads</a><a href="../../en/privacy/">Privacy</a><a href="../../en/support/">Support</a><a href="../../en/browser/privacy/">RW Pass Browser privacy</a><a href="../../en/data-deletion/">Data deletion</a><a href="../../en/licenses/">Licenses</a><a href="../../en/terms/">Terms of use</a><a href="../../en/legal/">Legal notice</a>
+        </aside></div></main>
+<footer><div class="wrap bottom">
+<div><div class="brand"><a href="../../en/"><img src="../../static/rw-pass.svg" width="38" height="38" alt="">RW Pass</a></div><p>© 2026 <a href="https://parendum.com/">Parendum OÜ</a></p></div>
+<div><h2>Product</h2><a href="../../en/downloads/">Downloads</a><a href="../../en/security/" aria-current="page">Security</a><a href="../../en/support/">Support</a><a href="../../en/licenses/">Licenses</a></div><div><h2>Privacy</h2><a href="../../en/privacy/">App privacy</a><a href="../../en/browser/privacy/">RW Pass Browser privacy</a><a href="../../en/data-deletion/">Data deletion</a></div><div><h2>Legal</h2><a href="../../en/terms/">Terms of use</a><a href="../../en/legal/">Legal notice</a></div></div></footer>
+</body></html>

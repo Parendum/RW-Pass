@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Data deletion · RW Pass</title>
+<meta name="description" content="RW Pass has no accounts. To delete your data, check every device, browser profile and server you used.">
+<meta name="theme-color" content="#062526">
+<link rel="canonical" href="https://parendum.github.io/RW-Pass/en/data-deletion/">
+<link rel="alternate" hreflang="es" href="https://parendum.github.io/RW-Pass/data-deletion/">
+<link rel="alternate" hreflang="en" href="https://parendum.github.io/RW-Pass/en/data-deletion/">
+<link rel="alternate" hreflang="x-default" href="https://parendum.github.io/RW-Pass/data-deletion/">
+<meta property="og:url" content="https://parendum.github.io/RW-Pass/en/data-deletion/">
+<meta property="og:locale" content="en_US">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RW Pass">
+<meta property="og:title" content="Data deletion · RW Pass">
+<meta property="og:description" content="RW Pass has no accounts. To delete your data, check every device, browser profile and server you used.">
+<meta property="og:image" content="https://parendum.github.io/RW-Pass/static/rw-pass.png">
+<meta property="og:image:alt" content="RW Pass">
+<link rel="icon" href="../../static/rw-pass.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../static/rw-pass.png">
+<link rel="stylesheet" href="../../static/site.css">
+</head>
+<body>
+<a href="#main" class="skip">Skip to content</a>
+<header><div class="wrap top">
+<div class="brand"><a href="../../en/"><img src="../../static/rw-pass.svg" width="38" height="38" alt="">RW Pass</a></div>
+<nav aria-label="Main"><a href="../../en/downloads/">Downloads</a><a href="../../en/security/">Security</a><a href="../../en/privacy/">Privacy</a><a href="../../en/support/">Support</a></nav>
+<div class="tools">
+<a lang="es" hreflang="es" href="../../data-deletion/" aria-label="ES · Español"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>ES</a>
+<a class="git" href="https://github.com/Parendum/RW-Pass">GitHub <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+</div></div></header>
+<main id="main"><div class="wrap document"><article>
+        <div class="crumb"><a href="../../en/">RW Pass</a> / Data deletion</div>
+        <h1>Data deletion</h1><p class="lead">RW Pass has no accounts. To delete your data, check every device, browser profile and server you used.</p>
+        <p class="note"><strong>Before starting</strong>, check that you can open any copy you want to keep. To delete a whole vault, turn off both automatic options in <strong>Settings → Sync</strong> on every device and wait for any transfers to finish. Remove access before deleting the file.</p>
+<h2>Delete a single login</h2>
+<p>Unlock your vault, select the entry, choose <strong>Delete entry</strong> and confirm. Check that the change was saved. If you plan to keep using a synced vault, sync the change and check your other devices. Refresh autofill. Earlier backups may retain the entry. Deleting a password from RW Pass does not change it on the website.</p>
+<h2>Remove biometric access and autofill</h2>
+<ol><li>For each vault with biometric unlock, choose <strong>Settings → Security → Remove saved unlock secret</strong>. Check for confirmation. This leaves your system’s enrolled fingerprints and face data intact.</li>
+<li>On Android or iOS, open the last published vault, go to <strong>Settings → Autofill</strong> and turn off <strong>Publish this vault to system autofill</strong>. Check for errors. Then deselect RW Pass in system autofill settings. Disabling the system provider alone leaves the protected snapshot in place.</li></ol>
+<h2 id="browser">Revoke browser access</h2>
+<p>In each unlocked vault go to <strong>Settings → Browser → Connected browsers</strong>, choose <strong>Remove</strong> and confirm for each profile. If keeping the vault, save and propagate the revocation to other active copies. Remove the connection from extension settings too. Close tabs containing filled fields, uninstall the extension in every profile and quit the browser. Review any passwords the browser saved independently.</p>
+<h2>Delete local files and caches</h2>
+<p>Lock the vault and quit RW Pass, including the tray app. In your file manager, remove the chosen <code>.kdbx</code>, any separate encrypted cache, associated <code>.rwpass-sync.json</code> files and unwanted <code>.rwpass-backup-….kdbx</code> copies. Check exports, downloads, clipboard history, trash and cloud file versions.</p>
+<p>Mobile imports create a copy inside the app. Remove originals and exports separately. To clear inaccessible internal files, clear app storage on Android or delete the app with its data on iOS. This affects all internal vaults.</p>
+<h2>Remove SFTP files</h2>
+<p>Use an SFTP client to check the configured path and remove the remote file and its <code>.rwpass-backup-….kdbx</code> copies. A retention count of 0 keeps all backups. Ask your administrator about server snapshots and retention. If you added a dedicated RW Pass SSH key, remove its line from <code>authorized_keys</code> and remove the local key once unused.</p>
+<h2>Uninstall and check for remaining copies</h2>
+<p>Use the system uninstaller or delete the app. On iOS choose Delete App rather than Offload App. On desktop check RW Pass preferences, keyring items and app data folders. A separately installed bridge can remain. Identify its registrations using the <a href="https://github.com/Parendum/RW-Pass/blob/master/scripts/install-browser-host.py">installer</a> with <code>--protocol rw_pass_browser --dry-run</code>. Remove only <code>wang.ruiz.rw_pass_browser</code> registrations and unused binaries under <code>~/.rw-pass/bin</code> or <code>%LOCALAPPDATA%/RWPass/bin</code>.</p>
+<p>Uninstalling may leave keychain items, external files, system or provider backups and data on other devices. Repeat the checks at each location. Ask your system provider for help with any protected items you cannot manage. Parendum cannot erase these remotely. To request deletion of support correspondence, email <a href="mailto:info@parendum.com">info@parendum.com</a> without sending the vault.</p>
+
+        </article><aside><h2>Learn more</h2>
+        <a href="../../en/downloads/">Downloads</a><a href="../../en/security/">Security</a><a href="../../en/privacy/">Privacy</a><a href="../../en/support/">Support</a><a href="../../en/browser/privacy/">RW Pass Browser privacy</a><a href="../../en/licenses/">Licenses</a><a href="../../en/terms/">Terms of use</a><a href="../../en/legal/">Legal notice</a>
+        </aside></div></main>
+<footer><div class="wrap bottom">
+<div><div class="brand"><a href="../../en/"><img src="../../static/rw-pass.svg" width="38" height="38" alt="">RW Pass</a></div><p>© 2026 <a href="https://parendum.com/">Parendum OÜ</a></p></div>
+<div><h2>Product</h2><a href="../../en/downloads/">Downloads</a><a href="../../en/security/">Security</a><a href="../../en/support/">Support</a><a href="../../en/licenses/">Licenses</a></div><div><h2>Privacy</h2><a href="../../en/privacy/">App privacy</a><a href="../../en/browser/privacy/">RW Pass Browser privacy</a><a href="../../en/data-deletion/" aria-current="page">Data deletion</a></div><div><h2>Legal</h2><a href="../../en/terms/">Terms of use</a><a href="../../en/legal/">Legal notice</a></div></div></footer>
+</body></html>
