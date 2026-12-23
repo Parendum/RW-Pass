@@ -5,7 +5,7 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 import argparse
 import xml.etree.ElementTree as ET
-from build import OUT, ROUTES, LANGS, PAGES, CUSTOM, route
+from build import OUT, ROUTES, LANGS, PAGES, CUSTOM, MAC_DMG, MAC_RELEASE, route
 
 
 class Page(HTMLParser):
@@ -34,6 +34,11 @@ def check(live=False):
         assert [a['href'] for t,a in page.tags if a.get('rel')=='canonical'] == [base+folder]
         assert {a['hreflang'] for t,a in page.tags if a.get('rel')=='alternate'} == {'es','en','x-default'}
         assert any(a.get('property')=='og:image' for t,a in page.tags)
+        if folder in {route(lang, k) for lang in LANGS for k in ('home', 'downloads')}:
+            links = {a.get('href') for t,a in page.tags if t == 'a'}
+            assert MAC_DMG in links, folder
+            if folder.endswith('downloads/'):
+                assert {MAC_DMG+'.sha256', MAC_RELEASE} <= links, folder
         for t,attrs in page.tags:
             assert t not in ('script','iframe','form','input')
             href = attrs.get('href') or attrs.get('src') or ''

@@ -83,6 +83,12 @@ See [GitHub's DNS guide](https://docs.github.com/en/pages/configuring-a-custom-d
 
 ## Release and legal review
 
+- After publishing a signed and notarized Mac release, update `MAC_VERSION`
+  in `build.py`. Check the system requirements in both languages and verify
+  the DMG, its `.sha256` file and the matching GitHub tag before deployment.
+  The home and download buttons link directly to the GitHub release asset.
+  Keep installers out of the Pages branch.
+
 - Chrome 1.10.4.1 is pinned to 9ebfc2f. Compare the exact uploaded ZIP to
   [SHA256SUMS](https://rwpass.parendum.com/static/SHA256SUMS.txt) before
   using the source and review URLs. The kit contains a bridge installer and a
@@ -92,7 +98,11 @@ See [GitHub's DNS guide](https://docs.github.com/en/pages/configuring-a-custom-d
 - Keep old source kits accessible when shipping a new version. Archive the
   previous source ZIP, kit and checksum list under their versioned names before
   changing `sources.py`. Add a new pinned commit, package version, expected hash
-  and links in both license pages. Firefox's signed 1.10.4.1 is a different
+  and links in both license pages. Git compression can differ across platforms.
+  Before deploying an unrelated change, compare the uncompressed kit contents
+  with the published files. If identical, keep both original ZIPs and their
+  SHA256SUMS.txt in the generated tree and run the checks again.
+  Firefox's signed 1.10.4.1 is a different
   build from 154903c. Verify each distributed binary against its own source,
   licenses, third-party notices and build instructions. Audit the full native,
   Rust, Flutter and extension dependency notices per release.

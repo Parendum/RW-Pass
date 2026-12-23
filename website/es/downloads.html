@@ -1,8 +1,12 @@
 Descargas
-RW Pass está en desarrollo. Puedes compilar la aplicación desde el código fuente. Aún no ofrecemos instaladores públicos de escritorio ni enlaces a las tiendas móviles.
-<p><a class="button" href="{{repo}}">{{i:code}} Código fuente en GitHub</a></p>
-<h2>Aplicación de escritorio y móvil</h2>
-<p>Consulta los requisitos y pasos de compilación para <a href="{{repo}}/blob/master/docs/DEVELOPMENT.md#linux">Linux</a>, <a href="{{repo}}/blob/master/docs/DEVELOPMENT.md#macos-and-ios">macOS e iOS</a> y <a href="{{repo}}/blob/master/docs/DEVELOPMENT.md#android-and-windows">Android y Windows</a>. Las pruebas de Windows y algunas funciones en dispositivos físicos siguen pendientes. Usa una base de prueba antes de abrir tus datos habituales.</p>
+Descarga RW Pass para Mac o consulta cómo compilar la aplicación para otras plataformas.
+<h2 id="macos">RW Pass {{mac_version}} para macOS</h2>
+<p>Para macOS 12 o posterior en Mac con chip de Apple o procesador Intel. El DMG está firmado por Parendum OU y notarizado por Apple. Incluye RW Pass Browser para Safari.</p>
+<p><a class="button" href="{{mac_dmg}}">{{i:down}} Descargar para macOS</a></p>
+<p><a href="{{mac_dmg}}.sha256">Descargar SHA-256</a> · <a href="{{mac_release}}">Notas de la versión en GitHub</a></p>
+<p>Abre el DMG, arrastra <code>rw_pass.app</code> a <strong>Aplicaciones</strong> y expulsa la imagen de disco. Abre RW Pass desde Aplicaciones. Si usabas una versión de desarrollo, quizá necesites <a href="{{support}}#pairing">activar y emparejar de nuevo la extensión de Safari</a>.</p>
+<h2>Otras plataformas</h2>
+<p>Por ahora puedes compilar RW Pass para <a href="{{repo}}/blob/master/docs/DEVELOPMENT.md#linux">Linux</a>, <a href="{{repo}}/blob/master/docs/DEVELOPMENT.md#android-and-windows">Windows y Android</a> e <a href="{{repo}}/blob/master/docs/DEVELOPMENT.md#macos-and-ios">iOS y iPadOS</a> desde el <a href="{{repo}}">código fuente</a>. Las pruebas de Windows y algunas funciones en dispositivos físicos siguen pendientes. Prueba primero con una copia de tu base de datos.</p>
 <h2>RW Pass Browser</h2>
 <p>Necesitas la aplicación de escritorio y el puente local. Consulta la <a href="{{repo}}/blob/master/docs/BROWSER.md">guía de instalación por navegador</a> y las <a href="{{support}}#pairing">instrucciones de emparejamiento</a>.</p>
 <ul><li><strong>Chrome.</strong> La versión de tienda se prepara para distribución mediante enlace. Si ya tienes acceso, usa el <a href="{{repo}}/blob/master/docs/BROWSER.md#chrome-web-store">puente para la versión de tienda</a>. Para desarrollo puedes compilar la versión desempaquetada.</li>

@@ -10,6 +10,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 OUT = ROOT / 'artifacts' / 'website'
 REPO = 'https://github.com/Parendum/RW-Pass'
+MAC_VERSION = '1.1.0'
+MAC_RELEASE = f'{REPO}/releases/tag/v{MAC_VERSION}'
+MAC_DMG = f'{REPO}/releases/download/v{MAC_VERSION}/RW-Pass-{MAC_VERSION}-macos-universal.dmg'
 PAGES = 'https://parendum.github.io/RW-Pass/'
 DOMAIN = 'rwpass.parendum.com'
 CUSTOM = 'https://' + DOMAIN + '/'
@@ -75,7 +78,11 @@ def render(base, lang, key):
         fragment = fragment.replace('{{' + k + '}}', root + route(lang, k))
     for name in ICONS:
         fragment = fragment.replace('{{i:' + name + '}}', icon(name))
-    for name, value in {'repo': REPO, 'chrome': CHROME, 'firefox': FIREFOX, 'static': root+'static/'}.items():
+    links = {
+        'repo': REPO, 'chrome': CHROME, 'firefox': FIREFOX, 'static': root+'static/',
+        'mac_version': MAC_VERSION, 'mac_release': MAC_RELEASE, 'mac_dmg': MAC_DMG,
+    }
+    for name, value in links.items():
         fragment = fragment.replace('{{' + name + '}}', value)
     if '{{' in fragment:
         raise ValueError(f'Unresolved reference in {lang}/{key}')

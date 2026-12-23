@@ -32,7 +32,9 @@ nav a[aria-current],nav a:hover,.tools a:hover{color:var(--mint)}
 .hero h1{font-size:clamp(3rem,5.55vw,4.75rem);letter-spacing:-.059em;line-height:1.1;margin:1.3rem 0 1.65rem}
 .hero em{color:var(--mint);font-style:normal}
 .pitch>p:not(.eyebrow){font-size:clamp(1rem,1.35vw,1.16rem);max-width:29em;color:#c1d9d6;line-height:1.7;text-wrap:pretty}
-.actions{margin-top:2.2rem;gap:2rem;font-weight:750}
+.actions{margin-top:2.2rem;flex-wrap:wrap;gap:2rem;font-weight:750}
+.release-info{margin-top:1rem;font-size:.88rem;color:#c1d9d6}
+.release-info a{display:inline-flex;align-items:center;gap:.35rem;color:var(--mint);font-weight:700;padding-block:.3rem}
 .actions a,.more a{gap:.6rem;min-height:44px}
 a.button{display:inline-flex;align-items:center;gap:.7rem;padding:.92rem 1.45rem;border-radius:.8rem;background:var(--mint);color:var(--deep);text-decoration:none;font-weight:800}
 a.button:hover{background:#a4f9dd}

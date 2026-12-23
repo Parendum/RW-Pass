@@ -1,8 +1,12 @@
 Downloads
-RW Pass is in development. You can build the app from source. Public desktop installers and mobile store links are not available here yet.
-<p><a class="button" href="{{repo}}">{{i:code}} Source on GitHub</a></p>
-<h2>Desktop and mobile app</h2>
-<p>See build instructions and requirements for <a href="{{repo}}/blob/master/docs/DEVELOPMENT.md#linux">Linux</a>, <a href="{{repo}}/blob/master/docs/DEVELOPMENT.md#macos-and-ios">macOS and iOS</a> and <a href="{{repo}}/blob/master/docs/DEVELOPMENT.md#android-and-windows">Android and Windows</a>. Windows and some physical device tests are pending. Try a test vault before opening your regular data.</p>
+Download RW Pass for Mac or find instructions for building the app on other platforms.
+<h2 id="macos">RW Pass {{mac_version}} for macOS</h2>
+<p>For macOS 12 or later on Apple silicon and Intel Macs. The disk image is signed by Parendum OU and notarized by Apple. It includes RW Pass Browser for Safari.</p>
+<p><a class="button" href="{{mac_dmg}}">{{i:down}} Download for macOS</a></p>
+<p><a href="{{mac_dmg}}.sha256">Download SHA-256 checksum</a> · <a href="{{mac_release}}">Release notes on GitHub</a></p>
+<p>Open the DMG, drag <code>rw_pass.app</code> to <strong>Applications</strong> and eject the disk image. Launch RW Pass from Applications. If you used a development build, you may need to <a href="{{support}}#pairing">enable and pair the Safari extension again</a>.</p>
+<h2>Other platforms</h2>
+<p>For now, you can build RW Pass for <a href="{{repo}}/blob/master/docs/DEVELOPMENT.md#linux">Linux</a>, <a href="{{repo}}/blob/master/docs/DEVELOPMENT.md#android-and-windows">Windows and Android</a>, and <a href="{{repo}}/blob/master/docs/DEVELOPMENT.md#macos-and-ios">iOS and iPadOS</a> from <a href="{{repo}}">source</a>. Windows and some physical device tests are pending. Try a copy of your vault first.</p>
 <h2>RW Pass Browser</h2>
 <p>You need the desktop app and local bridge. Read the <a href="{{repo}}/blob/master/docs/BROWSER.md">browser installation guide</a> and <a href="{{support}}#pairing">pairing instructions</a>.</p>
 <ul><li><strong>Chrome.</strong> The store version is being prepared for distribution by link. If you have access, use the <a href="{{repo}}/blob/master/docs/BROWSER.md#chrome-web-store">store bridge</a>. For development you can build the unpacked version.</li>
