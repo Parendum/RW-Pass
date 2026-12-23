@@ -7,7 +7,7 @@ and [QA](QA.md) for platform acceptance checks.
 
 - [macOS and iOS builds](#macos-and-ios)
 - [Update the Mac app and browser integration](#update-rw-pass-and-its-firefox-bridge-on-macos)
-- [Future macOS DMG release](#macos-dmg-release)
+- [macOS DMG release](#macos-dmg-release)
 - [Chrome Web Store release under Parendum](CHROME_WEB_STORE.md)
 - [Desktop versioning](#track-desktop-versions)
 - [Linux](#linux) and [Android and Windows](#android-and-windows)
@@ -115,46 +115,54 @@ open app/build/macos/Build/Products/Release/rw_pass.app
 
 ## macOS DMG release
 
-**Plan for a future release.** The current build script produces a development-signed
-app. Distribution signing, notarization and DMG creation remain release work.
-Keep routine builds and updates local.
+Run each phase separately. Only the notarization phase uploads software to
+Apple. Keep the disk image, profiles, credentials and logs out of Git. The
+release assets belong on GitHub Releases. The app includes the
+[Safari extension](https://developer.apple.com/documentation/safariservices/distributing-your-safari-web-extension)
+and its helper. Firefox and Chromium require their own host registrations.
 
-Plan to publish one signed, notarized DMG through GitHub Releases. Apple supports
-[direct distribution of Safari extensions](https://developer.apple.com/documentation/safariservices/distributing-your-safari-web-extension)
-inside their containing app. Installing a new RW Pass app also updates its Safari
-extension and helper. Firefox keeps its own signed XPI and host registration.
-
-1. **Prepare the release.** Follow [desktop versioning](#track-desktop-versions).
-   Use an Apple Developer Program account and a **Developer ID Application**
-   certificate. Keep signing identities, profiles and notarization credentials
-   out of Git. Store the `notarytool` credentials in Keychain.
-2. **Sign the app.** Archive and export for Developer ID distribution. Enable
-   Hardened Runtime for the app, extension and helper. Check the custom signing
-   steps in `scripts/build-rust-apple.sh`. Sign nested code first, including the
-   Rust library, helper, frameworks and Safari extension, then the app. Use secure
-   timestamps, preserve the Keychain and App Group entitlements and exclude
-   debug permissions. Check each identity with `codesign -dv --verbose=4` and
-   verify the exported bundle with `codesign --verify --deep --strict rw_pass.app`.
-   [Apple lists the notarization requirements here](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
-3. **Package the app.** Create a read-only compressed UDZO disk image containing
-   the exported app and an Applications shortcut. Sign the DMG with Developer ID
-   Application and a secure timestamp. For this layout, submit only the final
-   DMG to Apple. Follow [Apple’s packaging guide](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution).
-4. **Notarize the release candidate.** When ready to submit to Apple, set
-   `DMG` to the signed disk image path and `NOTARY_PROFILE` to the Keychain
-   profile name. Run `xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait`.
-   Review the submission log. After an **Accepted** result, run
-   `xcrun stapler staple "$DMG"` and `xcrun stapler validate "$DMG"`.
-5. **Test before publishing.** On a clean Mac, install the downloaded app in
-   Applications, eject the image and launch normally with Gatekeeper enabled.
-   Test [Safari setup and pairing](BROWSER.md#safari-on-macos), fill, save,
-   vault lock, Keychain access and Touch ID using disposable data. Repeat as
-   an upgrade, checking that Safari sees the updated extension and the existing
-   pairing works. Verify all advertised architectures. Publish the exact tested
-   DMG with its SHA-256 checksum and matching source tag.
-   For Chrome distribution, also register the native bridge for the verified
+1. Follow [desktop versioning](#track-desktop-versions). Commit the version
+   and build number before archiving. Use a clean checkout configured for
+   the intended Apple team. Run `./scripts/package-macos.sh archive` to build
+   a universal archive with Hardened Runtime. The output directory is
+   `artifacts/macos/<version>+<build>/`. Preserve the source commit recorded
+   there. The archive still uses development signing.
+2. Install a **Developer ID Application** identity with its matching private
+   key in the login Keychain. A public certificate from a different Mac
+   requires the private key from the Mac that generated its signing request.
+   If a new certificate is needed, generate a CSR on the release Mac and ask
+   the [Account Holder](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)
+   to issue it. Ensure Xcode can provision the app for Developer ID distribution.
+3. Run `./scripts/package-macos.sh package`. This exports the archive using
+   Xcode, verifies the team, timestamps, architectures, Hardened Runtime and
+   bundle signatures, and signs the compressed UDZO image. Inspect the exported
+   app and Safari extension with `codesign -d --entitlements -` on each
+   bundle. Check the shared App Group, the app's Keychain group and absence
+   of debug permissions. Run the [packaged Safari test](BROWSER.md#validation)
+   against `distribution/rw_pass.app` in the output directory.
+4. Configure `xcrun notarytool store-credentials` interactively and export
+   `NOTARY_PROFILE` with that Keychain profile name. For an App Store
+   Connect team API key, set `NOTARY_KEY_PATH`, `NOTARY_KEY_ID` and
+   `NOTARY_ISSUER` in the release shell instead. Keep the key outside the
+   repository. Run
+   `./scripts/package-macos.sh notarize` to submit **only the final DMG**,
+   wait for acceptance, fetch the log, staple the ticket and validate
+   Gatekeeper and the SHA-256 checksum. Review `notary-log.json`.
+   If interrupted, check the submission ID with `xcrun notarytool history`
+   and `info` using the same profile before retrying. After manual stapling
+   of an accepted image, run `./scripts/package-macos.sh validate`.
+   See [notarization requirements](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+   and [packaging guidance](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution).
+5. On a clean Mac, install the app in Applications, eject the image and launch
+   with Gatekeeper enabled. Test [Safari](BROWSER.md#safari-on-macos), fill,
+   save, vault lock, Keychain access and Touch ID using disposable data.
+   Repeat as an upgrade and check that pairing survives. Test both supported
+   architectures. For Chrome, register the bridge for the verified
    [Chrome Web Store ID](CHROME_WEB_STORE.md#first-draft-and-bridge) and test
    the unlisted installation without Developer mode.
+6. After Apple acceptance and release checks, tag the recorded source commit
+   as `v<version>`. Attach the tested DMG and its `.sha256` file to that
+   GitHub release. Verify the checksum against a fresh download.
 
 The Mac App Store is an alternative distribution route. It uses App Store
 distribution signing and App Review, with equivalent checks during submission.

@@ -13,7 +13,7 @@ bundle and follow the [Safari checks](docs/BROWSER.md#safari-on-macos).
 Firefox uses RW Pass Browser with a separately installed native bridge.
 Refresh that bridge after rebuilding the app.
 
-For a future distribution release, follow the
+For a macOS distribution release, follow the
 [macOS DMG checklist](docs/DEVELOPMENT.md#macos-dmg-release).
 
 For Chrome Web Store releases, follow the [Parendum checklist](docs/CHROME_WEB_STORE.md).
