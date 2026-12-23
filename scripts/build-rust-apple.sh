@@ -25,13 +25,13 @@ macos)
     mkdir -p "$(dirname "$helper")"
     lipo -create "${hosts[@]}" -output "$helper"
     if [ "${CODE_SIGNING_ALLOWED:-NO}" = YES ]; then
-      codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$helper"
+      codesign --force --options runtime --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$helper"
     fi
     destination="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
     mkdir -p "$destination"
     cp "$CARGO_TARGET_DIR/release/librw_pass_core.dylib" "$destination/"
     install_name_tool -id '@rpath/librw_pass_core.dylib' "$destination/librw_pass_core.dylib"
-    if [ "${CODE_SIGNING_ALLOWED:-NO}" = YES ]; then codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$destination/librw_pass_core.dylib"; fi
+    if [ "${CODE_SIGNING_ALLOWED:-NO}" = YES ]; then codesign --force --options runtime --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$destination/librw_pass_core.dylib"; fi
   fi
   ;;
 ios)
