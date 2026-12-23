@@ -93,11 +93,16 @@ account information, profiles and troubleshooting notes outside tracked files.
 
 Open `app/macos/Runner.xcworkspace` in Xcode and sign in with your own Apple
 developer account. Runner and RunnerTests use automatic signing with
-**Apple Development**. Keep the public app identifier `wang.ruiz.rwPass`
+**Apple Development**. Keep the registered app identifier `wang.ruiz.rwpass`
 consistent, and use a team/profile authorized for the identifier and capabilities.
 In **Signing & Capabilities**, enable Keychain Sharing and let Xcode register or
 refresh the development provisioning profile. Both macOS entitlement files request
-the app's own group, `$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)`; Xcode
+the original Keychain group, `$(AppIdentifierPrefix)wang.ruiz.rwPass`. Its
+capitalization must stay unchanged for access to previously stored items.
+Keep the Safari App Group unchanged too. The app and Safari extension bundle
+IDs use lowercase `rwpass` to match the explicit Apple provisioning profile.
+Users of development builds with the previous identifier may need to enable
+and pair the Safari extension again. Xcode
 supplies authorized application/team identifiers and resolves the prefix from the
 profile. Do not fabricate these identifiers or substitute an ad-hoc signature.
 See [Apple's Keychain access-group documentation](https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps).

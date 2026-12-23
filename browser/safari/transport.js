@@ -19,7 +19,7 @@ const safariForms = (() => {
 // Safari's sendNativeMessage returns the response to this specific request.
 // connectNative is for messages dispatched by the containing macOS app.
 (() => {
-    const app = 'wang.ruiz.rwPass';
+    const app = 'wang.ruiz.rwpass';
     let generation = 0;
     let polling = false;
     let reconnecting = false;

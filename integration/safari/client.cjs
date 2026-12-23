@@ -18,7 +18,7 @@ const browser = {
         onInstalled: event,
         getURL: () => 'safari-web-extension://test/',
         sendNativeMessage: async (id, request) => {
-            assert.equal(id, 'wang.ruiz.rwPass');
+            assert.equal(id, 'wang.ruiz.rwpass');
             const input = JSON.stringify(request);
             assert.ok(!input.includes('safari-test-password'));
             return JSON.parse(execFileSync(probe, [socket], { input, timeout: 10000 }));

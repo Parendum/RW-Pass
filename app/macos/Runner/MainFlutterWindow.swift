@@ -55,7 +55,7 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
         result(self.configureSafari(enabled: args?["enabled"] as? Bool ?? false))
       case "safariPreferences":
         SFSafariApplication.showPreferencesForExtension(
-          withIdentifier: "wang.ruiz.rwPass.SafariWebExtension"
+          withIdentifier: "wang.ruiz.rwpass.SafariWebExtension"
         ) { error in DispatchQueue.main.async { result(error == nil) } }
       case "show":
         self.show()

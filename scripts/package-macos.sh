@@ -61,7 +61,14 @@ if [[ "$1" == package ]]; then
   plutil -create xml1 "$options"
   plutil -insert method -string developer-id "$options"
   plutil -insert destination -string export "$options"
-  plutil -insert signingStyle -string automatic "$options"
+  if [[ -n "${RW_PASS_MACOS_PROFILE:-}" ]]; then
+    plutil -insert signingStyle -string manual "$options"
+    plutil -insert signingCertificate -string "$identity" "$options"
+    plutil -insert provisioningProfiles -xml '<dict/>' "$options"
+    /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:wang.ruiz.rwpass string $RW_PASS_MACOS_PROFILE" "$options"
+  else
+    plutil -insert signingStyle -string automatic "$options"
+  fi
   plutil -insert teamID -string "$team" "$options"
   plutil -insert manageAppVersionAndBuildNumber -bool false "$options"
   xcodebuild -exportArchive -archivePath "$archive" -exportPath "$out/distribution" \
@@ -78,7 +85,7 @@ if [[ "$1" == package ]]; then
   ditto "$app" "$stage/rw_pass.app"
   ln -s /Applications "$stage/Applications"
   hdiutil create -volname 'RW Pass' -fs HFS+ -srcfolder "$stage" -format UDZO "$dmg"
-  codesign --sign "$identity" --timestamp --identifier wang.ruiz.rwPass.dmg "$dmg"
+  codesign --sign "$identity" --timestamp --identifier wang.ruiz.rwpass.dmg "$dmg"
   hdiutil verify "$dmg"
 fi
 

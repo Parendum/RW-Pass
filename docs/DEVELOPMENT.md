@@ -133,6 +133,11 @@ and its helper. Firefox and Chromium require their own host registrations.
    If a new certificate is needed, generate a CSR on the release Mac and ask
    the [Account Holder](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)
    to issue it. Ensure Xcode can provision the app for Developer ID distribution.
+   If Xcode cannot create the profile automatically, generate a Mac Developer ID
+   profile for the explicit `wang.ruiz.rwpass` App ID and the same certificate
+   in Apple Developer. Install it locally and set `RW_PASS_MACOS_PROFILE` to
+   the profile name or UUID in the packaging shell. Preserve the case of the
+   [Keychain and Safari groups](NATIVE.md) when checking the export.
 3. Run `./scripts/package-macos.sh package`. This exports the archive using
    Xcode, verifies the team, timestamps, architectures, Hardened Runtime and
    bundle signatures, and signs the compressed UDZO image. Inspect the exported
