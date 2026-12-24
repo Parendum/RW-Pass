@@ -14,8 +14,10 @@ Map<String, dynamic> code({
   'code': value,
   'remaining': remaining,
   'period': period,
+  // Keep the full interval even when the first frame crosses a second boundary.
+  // Tests for explicit expiry still use the supplied absolute timestamp.
   'valid_until':
-      validUntil ?? DateTime.now().millisecondsSinceEpoch ~/ 1000 + remaining,
+      validUntil ?? DateTime.now().millisecondsSinceEpoch / 1000 + remaining,
   'digits': value.length,
   'steam': false,
   if (config != null) 'config': config,
