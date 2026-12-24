@@ -54,6 +54,18 @@ For iOS, Runner and CredentialProvider inherit the same local Apple team.
 Follow the [iPhone simulator AutoFill test](QA.md#ios-password-autofill-in-simulator)
 to verify the main vault and credential delivery to an independent app.
 
+Before archiving for TestFlight, run
+`./scripts/build-ios.sh --release --config-only --no-codesign` and open
+`app/ios/Runner.xcworkspace`. Pass `--build-number=N` to the script to override
+the build number for both iOS targets. Repeat this setup after changing plugins.
+The script selects CocoaPods for iOS so that the Podfile can disable the
+unused media and audio pickers. The Swift package shipped by file_picker 10
+always links camera, photo and location APIs and can trigger ITMS-90683.
+If Flutter has an explicit global Swift Package Manager override, check
+`flutter config --list` and clear that override before running the script.
+Check the archive for the document picker and the absence of DKCamera and
+DKImagePickerController before uploading. Verify KDBX import and export in Files.
+
 For a first manual macOS smoke test:
 
 1. Create a disposable vault, add an entry, save, lock and reopen it with the master password; confirm the entry persisted.
