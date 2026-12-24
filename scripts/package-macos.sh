@@ -89,6 +89,14 @@ if [[ "$1" == package ]]; then
   "$dmgbuild" -s scripts/dmg-settings.py -D app="$app" -D background="$out/background.tiff" "RW Pass" "$dmg"
   codesign --sign "$identity" --timestamp --identifier wang.ruiz.rwpass.dmg "$dmg"
   hdiutil verify "$dmg"
+  # Finder metadata added during packaging can invalidate a strict check.
+  (
+    mount=$(mktemp -d "$out/check.XXXXXX")
+    hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$dmg"
+    trap 'hdiutil detach "$mount" && rmdir "$mount"' EXIT
+    [[ "$(readlink "$mount/Applications")" == /Applications ]] || fail "Invalid Applications link"
+    codesign --verify --deep --strict "$mount/RW Pass.app"
+  )
 fi
 
 codesign --verify --strict "$dmg"

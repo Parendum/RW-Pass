@@ -9,4 +9,3 @@ window_rect = ((170, 110), (720, 480))
 icon_size = 112
 text_size = 14
 icon_locations = {"RW Pass.app": (188, 215), "Applications": (532, 215)}
-hide_extensions = ["RW Pass.app"]
