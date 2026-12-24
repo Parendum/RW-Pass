@@ -1,6 +1,7 @@
 import Cocoa
 import FlutterMacOS
 import SafariServices
+import Security
 
 class MainFlutterWindow: NSWindow {
   private var platformBridge: PlatformBridge?
@@ -26,6 +27,7 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
   private var item: NSStatusItem?
   private var closeToTray = true
   private var quitPending = false
+  private let vaultAccess = VaultAccess()
   private var safariHelper: Process?
   private var safariLifetime: Pipe?
   private var backgroundObservers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -41,6 +43,12 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { result(false); return }
       switch call.method {
+      case "isSandboxed":
+        result(self.vaultAccess.sandboxed)
+      case "authorizeFile":
+        guard let args = call.arguments as? [String: Any], let path = args["path"] as? String,
+              let window = self.window, self.vaultAccess.sandboxed else { result(false); return }
+        self.vaultAccess.authorize(path, folder: args["folder"] as? Bool == true, window: window, reply: result)
       case "configure":
         let args = call.arguments as? [String: Any]
         self.closeToTray = args?["closeToTray"] as? Bool ?? true
@@ -192,5 +200,72 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
     for (center, observer) in backgroundObservers { center.removeObserver(observer) }
     channel.setMethodCallHandler(nil)
     removeTray()
+  }
+}
+
+// The Rust writer uses a lock and an atomic replacement beside the database.
+// A save-panel grant to just the KDBX file cannot authorize those operations.
+private final class VaultAccess {
+  private var active = [String: URL]()
+  private var panel: NSOpenPanel?
+
+  var sandboxed: Bool {
+    guard let task = SecTaskCreateFromSelf(nil) else { return false }
+    return SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil) as? Bool == true
+  }
+
+  func authorize(_ path: String, folder: Bool, window: NSWindow, reply: @escaping FlutterResult) {
+    guard path.hasPrefix("/"), panel == nil else { reply(false); return }
+    let file = URL(fileURLWithPath: path, isDirectory: false)
+    let target = (folder ? file.deletingLastPathComponent() : file).standardizedFileURL
+    let id = (folder ? "vaultFolder:" : "keyFile:") + target.path
+    if active[id] != nil { reply(true); return }
+    let defaults = UserDefaults.standard
+    func remember(_ url: URL) -> Bool {
+      let options: URL.BookmarkCreationOptions = folder ? [.withSecurityScope] :
+        [.withSecurityScope, .securityScopeAllowOnlyReadAccess]
+      guard let data = try? url.bookmarkData(options: options, includingResourceValuesForKeys: nil,
+                                             relativeTo: nil) else { return false }
+      defaults.set(data, forKey: id)
+      return true
+    }
+    var stale = false
+    if let data = defaults.data(forKey: id),
+       let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI, .withoutMounting],
+                          relativeTo: nil, bookmarkDataIsStale: &stale),
+       url.standardizedFileURL.path == target.path, url.startAccessingSecurityScopedResource() {
+      active[id] = url
+      if stale { _ = remember(url) }
+      reply(true)
+      return
+    }
+    // A key is individually selected with the system picker. Never request
+    // permission for the entire directory containing a private key.
+    if !folder {
+      reply(FileManager.default.isReadableFile(atPath: target.path) && remember(target))
+      return
+    }
+    let picker = NSOpenPanel()
+    panel = picker
+    picker.canChooseFiles = false
+    picker.canChooseDirectories = true
+    picker.allowsMultipleSelection = false
+    picker.canCreateDirectories = false
+    picker.directoryURL = target
+    picker.message = "Allow RW Pass to save safely in “\(target.lastPathComponent)”. It creates a lock and a temporary file next to the vault. Choose only the vault’s folder."
+    picker.prompt = "Allow Folder"
+    picker.beginSheetModal(for: window) { response in
+      self.panel = nil
+      guard response == .OK, let url = picker.url,
+            url.standardizedFileURL.path == target.path, remember(url) else {
+        reply(false)
+        return
+      }
+      reply(true)
+    }
+  }
+
+  deinit {
+    for url in active.values { url.stopAccessingSecurityScopedResource() }
   }
 }

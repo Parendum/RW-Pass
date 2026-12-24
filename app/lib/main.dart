@@ -9,6 +9,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'core_bridge.dart';
 import 'models.dart';
+import 'mac_file_access.dart';
 import 'vault_icon.dart';
 import 'vault_controller.dart';
 import 'ios_autofill_offer.dart';
@@ -29,8 +30,9 @@ import 'official_browser_service.dart';
 import 'browser_approval_dialog.dart';
 import 'browser_connections.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await MacFileAccess.initialize();
   LicenseRegistry.addLicense(() async* {
     final notice = await rootBundle.loadString(
       'assets/licenses/RUST-GENERATOR.txt',
@@ -799,6 +801,10 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
       }
     }
     if (!mounted || chosen == null) return;
+    if (!await MacFileAccess.authorize(chosen, folder: true)) {
+      if (mounted) _message('Select the vault folder to allow safe saves.');
+      return;
+    }
     if (create && await File(chosen).exists()) {
       _message(
         'Choose a new filename. Existing vaults are never overwritten when creating a vault.',
@@ -849,6 +855,12 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
     bool remember = false;
     String? fingerprintAuthorization;
     String? keyFilePath = c.preferences?.getString('keyFile:$chosen');
+    if (keyFilePath != null && !await MacFileAccess.authorize(keyFilePath)) {
+      if (!mounted) return;
+      _message('Select your key file again to renew access.');
+      keyFilePath = null;
+    }
+    if (!mounted) return;
     String? validation;
     final unlockRoute = DialogRoute<Map<String, dynamic>>(
       context: context,
@@ -964,6 +976,12 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
                       );
                       String? selectedPath = selected?.files.single.path;
                       if (selectedPath == null || !context.mounted) return;
+                      if (!await MacFileAccess.authorize(selectedPath)) {
+                        if (mounted) {
+                          _message('Could not retain access to this key file.');
+                        }
+                        return;
+                      }
                       if (Platform.isAndroid || Platform.isIOS) {
                         final directory = await vaultDocumentsDirectory();
                         final durablePath =
@@ -1890,6 +1908,12 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
       );
     }
     if (path == null) return;
+    if (!await MacFileAccess.authorize(path, folder: true)) {
+      if (mounted) {
+        _message('Select the destination folder to allow safe saves.');
+      }
+      return;
+    }
     if (await File(path).exists()) {
       _message('Choose a new filename to protect the existing file.');
       return;
@@ -2928,6 +2952,11 @@ class _SettingsState extends State<_Settings> {
       );
     }
     if (path == null) return;
+    if (!await MacFileAccess.authorize(path, folder: true)) {
+      throw const CoreException(
+        'Select the destination folder to allow safe saves.',
+      );
+    }
     if (await File(path).exists()) {
       throw const CoreException(
         'Choose a new cache filename to protect your existing vault.',
@@ -3192,7 +3221,12 @@ class _SettingsState extends State<_Settings> {
               onPressed: () async {
                 final result = await FilePicker.platform.pickFiles();
                 if (mounted && result?.files.single.path != null) {
-                  keyPath.text = result!.files.single.path!;
+                  final selected = result!.files.single.path!;
+                  if (await MacFileAccess.authorize(selected) && mounted) {
+                    keyPath.text = selected;
+                  } else if (mounted) {
+                    widget.message('Could not retain access to this SSH key.');
+                  }
                 }
               },
               icon: const Icon(Icons.folder_open_outlined),
@@ -3391,24 +3425,25 @@ class _SettingsState extends State<_Settings> {
         ),
       ),
       const SizedBox(height: 16),
-      DropdownButtonFormField<BrowserExtension>(
-        key: const ValueKey('browser-extension-mode'),
-        value: c.browserExtension,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Browser extension'),
-        items: [
-          for (final extension in BrowserExtension.values)
-            DropdownMenuItem(value: extension, child: Text(extension.label)),
-        ],
-        onChanged: working
-            ? null
-            : (extension) => action(() async {
-                if (extension != null) {
-                  await c.setBrowserIntegration(extension: extension);
-                }
-                if (mounted) setState(() {});
-              }),
-      ),
+      if (!MacFileAccess.sandboxed)
+        DropdownButtonFormField<BrowserExtension>(
+          key: const ValueKey('browser-extension-mode'),
+          value: c.browserExtension,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Browser extension'),
+          items: [
+            for (final extension in BrowserExtension.values)
+              DropdownMenuItem(value: extension, child: Text(extension.label)),
+          ],
+          onChanged: working
+              ? null
+              : (extension) => action(() async {
+                  if (extension != null) {
+                    await c.setBrowserIntegration(extension: extension);
+                  }
+                  if (mounted) setState(() {});
+                }),
+        ),
       const SizedBox(height: 12),
       Text(
         c.browserExtension == BrowserExtension.both
@@ -3425,9 +3460,11 @@ class _SettingsState extends State<_Settings> {
       ),
       BrowserConnections(controller: c),
       if (Platform.isMacOS) ...[
-        const _SettingsHeading(
+        _SettingsHeading(
           'Safari',
-          'Enable RW Pass Browser in Safari Extensions and allow access to the sites you use. Select RW Pass Browser or Both above, unlock your vault and click Connect in Safari.',
+          MacFileAccess.sandboxed
+              ? 'This edition connects to Safari. Enable RW Pass Browser in Safari Extensions, allow access on the sites you use, unlock your vault and click Connect in Safari.'
+              : 'Enable RW Pass Browser in Safari Extensions and allow access to the sites you use. Select RW Pass Browser or Both above, unlock your vault and click Connect in Safari.',
           separated: true,
         ),
         Align(
@@ -3446,16 +3483,18 @@ class _SettingsState extends State<_Settings> {
           ),
         ),
       ],
-      _SettingsHeading(
-        Platform.isMacOS ? 'Firefox setup' : 'One-time browser setup',
-        'Install your chosen extension and register its connection using the included browser setup guide. The selection above controls which extensions RW Pass accepts.',
-        separated: true,
-      ),
-      SelectableText(
-        'python3 scripts/install-browser-host.py --protocol '
-        '${c.browserExtension.allowsKeePassxc ? 'rw_pass_browser' : 'rw_pass'}',
-        style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
-      ),
+      if (!MacFileAccess.sandboxed) ...[
+        _SettingsHeading(
+          Platform.isMacOS ? 'Firefox setup' : 'One-time browser setup',
+          'Install your chosen extension and register its connection using the included browser setup guide. The selection above controls which extensions RW Pass accepts.',
+          separated: true,
+        ),
+        SelectableText(
+          'python3 scripts/install-browser-host.py --protocol '
+          '${c.browserExtension.allowsKeePassxc ? 'rw_pass_browser' : 'rw_pass'}',
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+        ),
+      ],
     ],
   );
 

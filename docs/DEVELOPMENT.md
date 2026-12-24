@@ -8,6 +8,7 @@ and [QA](QA.md) for platform acceptance checks.
 - [macOS and iOS builds](#macos-and-ios)
 - [Update the Mac app and browser integration](#update-rw-pass-and-its-firefox-bridge-on-macos)
 - [macOS DMG release](#macos-dmg-release)
+- [Mac App Store archive](#mac-app-store-archive)
 - [Chrome Web Store release under Parendum](CHROME_WEB_STORE.md)
 - [Desktop versioning](#track-desktop-versions)
 - [Linux](#linux) and [Android and Windows](#android-and-windows)
@@ -181,11 +182,50 @@ and its helper. Firefox and Chromium require their own host registrations.
    as `v<version>`. Attach the tested DMG and its `.sha256` file to that
    GitHub release. Verify the checksum against a fresh download.
 
-The Mac App Store is an alternative distribution route. It uses App Store
-distribution signing and App Review, with equivalent checks during submission.
-Apple [requires App Sandbox](https://developer.apple.com/help/glossary/app-sandbox/)
-for the containing app. That route requires changes to persisted external vault
-access and browser communication described in [Native integration](NATIVE.md).
+## Mac App Store archive
+
+Use a fresh positive build number for each upload. From the repository root,
+run `./scripts/archive-mac-store.sh N` with that number in place of `N`.
+The script selects App Sandbox for Runner and sandbox inheritance for its
+Safari helper. It checks signatures, entitlements, the build number and both
+architectures. Run `./scripts/archive-mac-store.sh N --verify` to repeat these
+checks on an existing archive. Local builds and the DMG retain their direct
+distribution configuration.
+
+Both variants use `wang.ruiz.rwpass` and may share the same marketing
+version. To check the behavior of a signed build, inspect the main app
+bundle, since the Safari extension is sandboxed in both variants.
+
+```sh
+codesign -d --entitlements :- "/path/to/rw_pass.app" 2>/dev/null | plutil -p - | grep 'com.apple.security.app-sandbox'
+```
+
+The main app reads this entitlement at launch. A value of `true` enables
+the sandboxed file access and Safari integration used for TestFlight and
+the Mac App Store. A value of `false` selects the local and DMG behavior.
+The entitlement describes runtime restrictions and cannot prove where the
+user obtained the app.
+
+Open `artifacts/asc-mac-<version>/RW-Pass-N.xcarchive` in Xcode Organizer.
+Check the team and bundle ID, then choose Distribute App → Custom →
+App Store Connect → Upload. Include symbols, keep the archived version and
+build number, and use automatic signing. Check processing in TestFlight
+before selecting the build in the macOS draft. Uploading and submitting
+for App Review are separate actions.
+
+Answer the export questionnaire in App Store Connect while the encryption
+documentation is pending. RW Pass implements standard cryptography outside
+the OS. Include France and associate the approved French declaration with
+each applicable build. Never set `ITSAppUsesNonExemptEncryption` to false
+to bypass the questionnaire. If automating this later, use the matching
+Apple-issued export compliance code and keep it outside version control.
+See [Apple’s export compliance workflow](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/).
+
+Test with a disposable KDBX in a separate folder. Cancel the folder prompt
+once to check that no vault is created. Then allow that folder, create an
+entry, save, quit and reopen the same vault. Test a separate key file,
+SFTP cache download, Save Copy and the Safari extension. The standalone
+Firefox and Chromium hosts use the direct distribution build.
 
 ## Track desktop versions
 

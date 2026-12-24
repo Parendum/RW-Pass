@@ -25,7 +25,12 @@ macos)
     mkdir -p "$(dirname "$helper")"
     lipo -create "${hosts[@]}" -output "$helper"
     if [ "${CODE_SIGNING_ALLOWED:-NO}" = YES ]; then
-      codesign --force --options runtime --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$helper"
+      if [[ "${CODE_SIGN_ENTITLEMENTS:-}" == Runner/AppStore.entitlements ]]; then
+        codesign --force --options runtime --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" \
+          --entitlements "$ROOT/app/macos/Runner/BrowserHost.entitlements" "$helper"
+      else
+        codesign --force --options runtime --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$helper"
+      fi
     fi
     destination="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
     mkdir -p "$destination"

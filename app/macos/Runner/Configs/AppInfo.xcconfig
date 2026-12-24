@@ -11,4 +11,5 @@ PRODUCT_NAME = rw_pass
 PRODUCT_BUNDLE_IDENTIFIER = wang.ruiz.rwpass
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 wang.ruiz. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Parendum OÜ. All rights reserved.
+RW_PASS_RUNNER_ENTITLEMENTS = Runner/Release.entitlements

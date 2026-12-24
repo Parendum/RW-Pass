@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core_bridge.dart';
 import 'entry_columns.dart';
 import 'models.dart';
+import 'mac_file_access.dart';
 import 'ios_vault_paths.dart';
 import 'platform_service.dart';
 import 'sftp_auth.dart';
@@ -401,6 +402,7 @@ class VaultController extends ChangeNotifier {
     browserExtension = BrowserExtension.fromPreference(
       preferences!.get('browserExtension'),
     );
+    if (MacFileAccess.sandboxed) browserExtension = BrowserExtension.keepassxc;
     desktopUiScalePercent = _normalizeUiScale(
       preferences!.getInt('desktopUiScalePercent') ?? 100,
     );
@@ -452,6 +454,9 @@ class VaultController extends ChangeNotifier {
       }
     }
     sftpVaultPath = preferences!.getString('sftpVaultPath');
+    if (MacFileAccess.sandboxed && sftp['private_key_path'] is String) {
+      await MacFileAccess.authorize(sftp['private_key_path'] as String);
+    }
     try {
       biometric = await platform
           .status('biometricStatus')
