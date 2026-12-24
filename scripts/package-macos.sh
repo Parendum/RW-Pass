@@ -54,6 +54,8 @@ verify_signature() {
 
 if [[ "$1" == package ]]; then
   [[ ! -e "$dmg" ]] || fail "Image already exists at $dmg"
+  dmgbuild="$PWD/artifacts/macos/installer-tools/bin/dmgbuild"
+  [[ -x "$dmgbuild" ]] || fail "Install dmgbuild as described in docs/DEVELOPMENT.md"
   identity=$(security find-identity -v -p codesigning |
     awk -v team="($team)" '/"Developer ID Application:/ && index($0,team) {print $2}')
   [[ "$identity" =~ ^[A-F0-9]{40}$ ]] || fail "Expected one local Developer ID Application identity for the archive team"
@@ -81,10 +83,10 @@ if [[ "$1" == package ]]; then
     "$app/Contents/Frameworks/librw_pass_core.dylib"; do
     verify_signature "$binary"
   done
-  stage=$(mktemp -d "$out/staging.XXXXXX")
-  ditto "$app" "$stage/rw_pass.app"
-  ln -s /Applications "$stage/Applications"
-  hdiutil create -volname 'RW Pass' -fs HFS+ -srcfolder "$stage" -format UDZO "$dmg"
+  [[ -x "$app/Contents/MacOS/rw-pass-mcp" ]] || fail "Missing MCP helper"
+  swift scripts/dmg-background.swift "$out" "${version%+*}"
+  tiffutil -cathidpicheck "$out/background.png" "$out/background@2x.png" -out "$out/background.tiff"
+  "$dmgbuild" -s scripts/dmg-settings.py -D app="$app" -D background="$out/background.tiff" "RW Pass" "$dmg"
   codesign --sign "$identity" --timestamp --identifier wang.ruiz.rwpass.dmg "$dmg"
   hdiutil verify "$dmg"
 fi

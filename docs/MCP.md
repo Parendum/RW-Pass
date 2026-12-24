@@ -20,10 +20,13 @@ in the sandboxed Mac App Store and TestFlight builds and on mobile.
    number, vault and entry count in RW Pass. Choose **Allow for this session**
    only for a request you just initiated. **Deny** is the default focus.
 
-For Codex CLI, substitute the actual copied path in this example.
+For Codex on macOS, install the direct download in Applications and launch
+it from there before registering the helper. Other installations should
+substitute the actual copied path.
 
 ```sh
-codex mcp add rw-pass -- "/absolute/path/to/rw-pass-mcp"
+codex mcp add rw-pass -- "/Applications/RW Pass.app/Contents/MacOS/rw-pass-mcp"
+codex mcp get rw-pass
 ```
 
 For clients that accept JSON configuration, merge this server with the

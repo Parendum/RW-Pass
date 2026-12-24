@@ -151,13 +151,25 @@ and its helper. Firefox and Chromium require their own host registrations.
    in Apple Developer. Install it locally and set `RW_PASS_MACOS_PROFILE` to
    the profile name or UUID in the packaging shell. Preserve the case of the
    [Keychain and Safari groups](NATIVE.md) when checking the export.
-3. Run `./scripts/package-macos.sh package`. This exports the archive using
+3. Set up the Finder layout tool once per checkout.
+
+   ```sh
+   python3 -m venv artifacts/macos/installer-tools
+   artifacts/macos/installer-tools/bin/pip install dmgbuild==1.6.5
+   ```
+
+   Run `./scripts/package-macos.sh package`. This exports the archive using
    Xcode, verifies the team, timestamps, architectures, Hardened Runtime and
    bundle signatures, and signs the compressed UDZO image. Inspect the exported
    app and Safari extension with `codesign -d --entitlements -` on each
    bundle. Check the shared App Group, the app's Keychain group and absence
    of debug permissions. Run the [packaged Safari test](BROWSER.md#validation)
    against `distribution/rw_pass.app` in the output directory.
+   Open the DMG directly and check that the Finder window shows both icons
+   and the version. Keep point coordinates in `scripts/dmg-settings.py` and
+   the 1× and 2× renderer in `scripts/dmg-background.swift` in sync.
+   The disk image names the app `RW Pass.app` for a stable
+   [MCP path](MCP.md#connect-an-agent) in Applications.
 4. Configure `xcrun notarytool store-credentials` interactively and export
    `NOTARY_PROFILE` with that Keychain profile name. For an App Store
    Connect team API key, set `NOTARY_KEY_PATH`, `NOTARY_KEY_ID` and
