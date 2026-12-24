@@ -1,7 +1,7 @@
 name: rw_pass
 description: A private, cross-platform KeePass vault with secure local storage and SFTP sync.
 publish_to: none
-version: 1.1.0+5
+version: 1.2.0+9
 environment:
   sdk: ^3.8.1
 dependencies:
