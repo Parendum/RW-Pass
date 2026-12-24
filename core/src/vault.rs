@@ -233,11 +233,18 @@ impl Vault {
         storage::check_hash(&self.path, &self.disk_hash)?;
         storage::atomic_write_if_unchanged(&self.path, bytes, Some(&self.disk_hash))?;
         self.db = db;
+        self.session_id = Uuid::new_v4();
         self.disk_hash = storage::hash(bytes);
         self.dirty = false;
         Ok(())
     }
+    pub fn snapshot(&self) -> Value {
+        let mut snapshot = self.json();
+        snapshot["session_id"] = json!(self.session_id.to_string());
+        snapshot
+    }
     pub fn json(&self) -> Value {
+        let policy = crate::mcp::Policy::new(self);
         let mut referenced_icons = BTreeSet::new();
         let groups: Vec<Value> = self.group_order(self.db.root().id()).into_iter().map(|id| {
             let g = self.db.group(id).expect("Group tree references valid groups");
@@ -245,7 +252,7 @@ impl Vault {
             if let Some(id) = &custom_icon_uuid {
                 referenced_icons.insert(id.clone());
             }
-            json!({"id":g.id().to_string(),"name":g.name,"parent_id":g.parent().map(|p|p.id().to_string()),"icon_id":icon_id,"custom_icon_uuid":custom_icon_uuid})
+            json!({"mcp":policy.group(id),"id":g.id().to_string(),"name":g.name,"parent_id":g.parent().map(|p|p.id().to_string()),"icon_id":icon_id,"custom_icon_uuid":custom_icon_uuid})
         }).collect();
         let mut entries: Vec<Value> = self.db.iter_all_entries().map(|e| {
             let (icon_id, custom_icon_uuid) = icon_reference(e.icon());
@@ -254,7 +261,7 @@ impl Vault {
             }
             let mut attachment_names: Vec<_> = e.attachments_named().map(|(name,_)|name).collect();
             attachment_names.sort_unstable();
-            json!({"id":e.id().to_string(),"group_id":e.parent().id().to_string(),"title":e.get_title().unwrap_or(""),"username":e.get_username().unwrap_or(""),"password":e.get_password().unwrap_or(""),"url":e.get_url().unwrap_or(""),"notes":e.get(fields::NOTES).unwrap_or(""),"history_count":e.history.as_ref().map(|h| h.get_entries().len()).unwrap_or(0),"attachment_count":attachment_names.len(),"attachment_names":attachment_names,"created_at":e.times.creation.map(|time|time.format("%Y-%m-%dT%H:%M:%SZ").to_string()),"modified_at":e.times.last_modification.map(|time|time.format("%Y-%m-%dT%H:%M:%SZ").to_string()),"expires_at":e.times.expiry.map(|time|time.format("%Y-%m-%dT%H:%M:%SZ").to_string()),"expires":e.times.expires.unwrap_or(false),"background_color":e.background_color.as_ref().map(ToString::to_string),"size_bytes":entry_size(&e),"icon_id":icon_id,"custom_icon_uuid":custom_icon_uuid,"otp":otp::status(&e)})
+            json!({"mcp":policy.entry(&e),"id":e.id().to_string(),"group_id":e.parent().id().to_string(),"title":e.get_title().unwrap_or(""),"username":e.get_username().unwrap_or(""),"password":e.get_password().unwrap_or(""),"url":e.get_url().unwrap_or(""),"notes":e.get(fields::NOTES).unwrap_or(""),"history_count":e.history.as_ref().map(|h| h.get_entries().len()).unwrap_or(0),"attachment_count":attachment_names.len(),"attachment_names":attachment_names,"created_at":e.times.creation.map(|time|time.format("%Y-%m-%dT%H:%M:%SZ").to_string()),"modified_at":e.times.last_modification.map(|time|time.format("%Y-%m-%dT%H:%M:%SZ").to_string()),"expires_at":e.times.expiry.map(|time|time.format("%Y-%m-%dT%H:%M:%SZ").to_string()),"expires":e.times.expires.unwrap_or(false),"background_color":e.background_color.as_ref().map(ToString::to_string),"size_bytes":entry_size(&e),"icon_id":icon_id,"custom_icon_uuid":custom_icon_uuid,"otp":otp::status(&e)})
         }).collect();
         entries.sort_by_key(|e| e["title"].as_str().unwrap_or("").to_lowercase());
         let (custom_icons, custom_icons_omitted) = self.snapshot_icons(&referenced_icons);
@@ -374,7 +381,7 @@ impl Vault {
         self.dirty = true;
         Ok(())
     }
-    pub fn upsert(&mut self, v: &Value) -> Result<()> {
+    pub fn upsert(&mut self, v: &Value) -> Result<EntryId> {
         if !v.is_object() {
             return Err(Error::new("invalid_request", "Entry must be an object"));
         }
@@ -459,7 +466,7 @@ impl Vault {
             }
         }
         self.dirty = true;
-        Ok(())
+        Ok(id)
     }
     pub fn delete_entry(&mut self, id: &str) -> Result<()> {
         let id = EntryId::from_uuid(uuid(id)?);
@@ -572,7 +579,7 @@ impl Vault {
         self.dirty = true;
         Ok(())
     }
-    fn group_order(&self, root: GroupId) -> Vec<GroupId> {
+    pub(crate) fn group_order(&self, root: GroupId) -> Vec<GroupId> {
         let mut pending = vec![root];
         let mut order = Vec::new();
         while let Some(id) = pending.pop() {

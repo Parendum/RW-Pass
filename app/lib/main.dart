@@ -9,6 +9,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'core_bridge.dart';
 import 'models.dart';
+import 'mcp_service.dart';
+import 'mcp_settings.dart';
 import 'mac_file_access.dart';
 import 'vault_icon.dart';
 import 'vault_controller.dart';
@@ -148,6 +150,7 @@ class VaultHome extends StatefulWidget {
 class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
   late final VaultController c;
   late final BrowserBridge browser;
+  late final McpService mcp;
   late final TextEditingController search;
   late final OfficialBrowserService officialBrowser;
   Object? _browserBinding;
@@ -171,9 +174,22 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
         if (c.backgroundLock) await c.lock();
       },
     );
+    mcp = McpService(c, (name, cancelled) async {
+      final vault = c.vault;
+      if (vault == null || _quitting) return false;
+      var expired = false;
+      unawaited(
+        cancelled.then((_) {
+          expired = true;
+        }),
+      );
+      await desktopWindow.show();
+      if (!mounted || expired || _quitting || c.vault != vault) return false;
+      return confirmMcp(context, vault, name, cancelled);
+    });
     c.addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
-    c.initialize();
+    unawaited(c.initialize().then((_) => mcp.restore()));
   }
 
   void _changed() {
@@ -266,6 +282,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
   @override
   void dispose() {
     browser.stop();
+    mcp.dispose();
     officialBrowser.dispose();
     desktopWindow.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -1927,7 +1944,48 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
   Future<void> _manageGroup(String action) async {
     final id = c.groupId;
     if (id == null) return;
-    final group = c.vault!.groups.firstWhere((g) => g.id == id);
+    final vault = c.vault;
+    if (vault == null) return;
+    final group = vault.groups.firstWhere((g) => g.id == id);
+    if (action.startsWith('mcp-')) {
+      if (!McpService.supported || group.mcp.blocked) return;
+      final mode = action.substring(4);
+      final parent = vault.groups
+          .where((g) => g.id == group.parentId)
+          .firstOrNull;
+      final willShare =
+          mode == 'allow' || (mode == 'inherit' && parent?.mcp.allowed == true);
+      if (willShare && !group.mcp.allowed) {
+        final allow = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            scrollable: true,
+            title: const Text('Share this folder?'),
+            content: Text(
+              'Approved MCP clients will have access to existing and future entries in “${group.name}” and its subfolders. Explicit exclusions stay private.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Share folder'),
+              ),
+            ],
+          ),
+        );
+        if (allow != true || !mounted || c.vault != vault) return;
+      }
+      await _result(
+        mcp.setAccess('group', id, mode),
+        !willShare && group.mcp.allowed
+            ? 'Folder sharing is off. Individually shared entries and subfolders stay shared.'
+            : null,
+      );
+      return;
+    }
     if (action == 'rename') {
       final text = TextEditingController(text: group.name);
       final route = DialogRoute<String>(
@@ -2185,19 +2243,28 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
   }
 
   Future<void> _editEntry([VaultEntry? entry]) async {
+    final vault = c.vault;
+    if (vault == null) return;
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (context) => _EntryEditor(
         entry: entry,
-        groups: c.vault!.groups,
+        groups: vault.groups,
         groupId: c.groupId,
         generate: () => _showGenerator(usePassword: true),
         setupOtp: entry == null ? null : () => _setupOtp(entry),
       ),
     );
-    if (result != null && c.vault != null) {
+    if (result != null &&
+        mounted &&
+        c.vault != null &&
+        c.vault!.sessionId == vault.sessionId &&
+        c.vault!.path == vault.path) {
+      final mode = result.remove('mcp_mode') as String?;
       await _result(
-        c.mutate('upsert_entry', {'entry': result}),
+        mode == null
+            ? c.mutate('upsert_entry', {'entry': result})
+            : mcp.saveEntry(result, mode),
         'Entry saved to your encrypted vault.',
       );
     }
@@ -2255,6 +2322,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
     await showDialog<void>(
       context: context,
       builder: (_) => _Settings(
+        mcp: mcp,
         c: c,
         initialPage: initialPage,
         message: _message,
@@ -2631,6 +2699,85 @@ class _EntryEditorState extends State<_EntryEditor> {
   late final url = TextEditingController(text: widget.entry?.url);
   late final notes = TextEditingController(text: widget.entry?.notes);
   late String? group = widget.entry?.groupId ?? widget.groupId;
+  late String mcpMode = widget.entry?.mcp.mode ?? 'inherit';
+
+  Widget _mcpRule() {
+    final folder = widget.groups
+        .where((g) => group == null ? g.parentId == null : g.id == group)
+        .firstOrNull;
+    final access = folder?.mcp;
+    final blocked = access == null || access.blocked;
+    final shared =
+        !blocked &&
+        (mcpMode == 'allow' || mcpMode == 'inherit' && access.allowed);
+    final status = blocked
+        ? 'Unavailable in this folder'
+        : mcpMode == 'inherit'
+        ? (shared ? 'Shared via folder' : 'Private via folder')
+        : shared
+        ? 'Always shared'
+        : 'Always private';
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Wrap(
+        spacing: 16,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.hub_outlined, size: 18, color: shared ? teal : muted),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'MCP access',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    status,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: shared ? teal : muted,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          SegmentedButton<String>(
+            key: const ValueKey('entry-mcp-rule'),
+            showSelectedIcon: false,
+            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            segments: const [
+              ButtonSegment(
+                value: 'inherit',
+                label: Text('Folder'),
+                tooltip: 'Use the folder rule',
+              ),
+              ButtonSegment(
+                value: 'allow',
+                label: Text('On'),
+                tooltip: 'Share with MCP',
+              ),
+              ButtonSegment(
+                value: 'deny',
+                label: Text('Off'),
+                tooltip: 'Exclude from MCP',
+              ),
+            ],
+            selected: {mcpMode},
+            onSelectionChanged: blocked
+                ? null
+                : (value) => setState(() => mcpMode = value.single),
+          ),
+        ],
+      ),
+    );
+  }
+
   bool reveal = false;
   String? error;
   @override
@@ -2674,6 +2821,7 @@ class _EntryEditorState extends State<_EntryEditor> {
                   setState(() => group = value == '' ? null : value),
               decoration: const InputDecoration(labelText: 'Group'),
             ),
+            if (supportsDesktopScale && McpService.supported) _mcpRule(),
             const SizedBox(height: 14),
             TextField(
               controller: username,
@@ -2771,6 +2919,8 @@ class _EntryEditorState extends State<_EntryEditor> {
           FocusScope.of(context).unfocus();
           Navigator.pop(context, {
             if (widget.entry != null) ...widget.entry!.data,
+            if (mcpMode != (widget.entry?.mcp.mode ?? 'inherit'))
+              'mcp_mode': mcpMode,
             if (group != null) 'group_id': group,
             if (group == null) 'group_id': null,
             'title': title.text.trim(),
@@ -2791,6 +2941,7 @@ enum _SettingsPage {
   security('Security'),
   sync('Sync'),
   browser('Browser'),
+  mcp('MCP'),
   autofill('Autofill');
 
   const _SettingsPage(this.label);
@@ -2798,7 +2949,9 @@ enum _SettingsPage {
 }
 
 class _Settings extends StatefulWidget {
+  final McpService mcp;
   const _Settings({
+    required this.mcp,
     required this.safariPreferences,
     required this.c,
     required this.initialPage,
@@ -3564,6 +3717,7 @@ class _SettingsState extends State<_Settings> {
             _SettingsPage.security,
             _SettingsPage.sync,
             _SettingsPage.browser,
+            if (McpService.supported) _SettingsPage.mcp,
           ]
         : [_SettingsPage.security, _SettingsPage.sync, _SettingsPage.autofill];
     final requestedIndex = pages.indexOf(widget.initialPage);
@@ -3597,6 +3751,7 @@ class _SettingsState extends State<_Settings> {
                           _SettingsPage.security => _securitySettings(c),
                           _SettingsPage.sync => _syncSettings(c),
                           _SettingsPage.browser => _browserSettings(c),
+                          _SettingsPage.mcp => McpSettings(widget.mcp),
                           _SettingsPage.autofill => _autofillSettings(c),
                         },
                       ),

@@ -50,7 +50,7 @@ void main() {
           'password': 'unused',
           'remote_path': '/test.kdbx',
           'host_key_sha256': 'SHA256:unused-test-fingerprint',
-        }, cachePath: path);
+        }, cachePath: c.vault!.path); // Rust resolves macOS temporary symlinks.
         final accepted = server.first;
         final sync = c.synchronize();
         peer = await accepted.timeout(const Duration(seconds: 5));

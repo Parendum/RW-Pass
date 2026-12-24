@@ -769,7 +769,7 @@ pub fn synchronize(request: &Value, state: &Mutex<Option<Vault>>) -> Result<Valu
     }
     save_meta(&cache, &cfg, &base)?;
     Ok(
-        json!({"state":outcome,"hash":base,"cache_path":cache,"vault":vault.json(),"backup_warning":backup_warning}),
+        json!({"state":outcome,"hash":base,"cache_path":cache,"vault":vault.snapshot(),"backup_warning":backup_warning}),
     )
 }
 pub fn download(request: &Value, state: &Mutex<Option<Vault>>) -> Result<Value> {

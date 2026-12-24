@@ -138,3 +138,4 @@ endif()
 # Rust is built before packaging; never ship a UI with a missing vault engine.
 set(RW_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../../core/target/release/librw_pass_core.so")
 install(FILES "${RW_CORE}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/../../mcp/target/release/rw-pass-mcp" DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)

@@ -6,6 +6,38 @@ ignored `.local-notes/` directory; generated logs and screenshots belong in
 `artifacts/`. Test with disposable vaults and isolated application/browser profiles.
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for repository content guidelines.
 
+## Local MCP
+
+Use the [setup guide](MCP.md) and a disposable vault. On macOS, build the
+direct app and run the test against its actual helper and library.
+
+```sh
+cargo test --locked --manifest-path core/Cargo.toml --lib mcp::
+cargo clippy --locked --manifest-path mcp/Cargo.toml -- -D warnings
+./scripts/build-macos.sh --release
+bundle="$PWD/app/build/macos/Build/Products/Release/rw_pass.app/Contents"
+codesign --verify --deep --strict "$bundle/.."
+(cd app && RW_PASS_MCP="$bundle/MacOS/rw-pass-mcp" \
+  RW_PASS_CORE_LIBRARY="$bundle/Frameworks/librw_pass_core.dylib" \
+  flutter test --no-pub test/mcp_native_test.dart test/mcp_settings_test.dart)
+```
+
+The native test redirects the helper and socket to a temporary directory.
+It uses two independent agents with the same name, denial, revocation,
+a delayed approval, locking, reopening and encrypted creation. On Windows and
+Linux substitute the corresponding packaged executable and core library.
+
+Before shipping, confirm the direct build contains the helper and the Mac App
+Store archive omits it. Check the visible permission prompt on each target.
+Right-click a parent folder and exclude it. Share one child folder and
+explicitly enable a sibling entry in **Edit entry**. Exclude an entry inside
+the shared child. Confirm the icons, sorting and inheritance after reopening,
+then reset each override. Use a disposable TOTP for the credential check.
+Verify the agent sees only the intended entries, gets the current code without
+the seed, and cannot choose a private destination. Check newly created items
+in the app after locking and reopening. Confirm replacing the vault from SFTP
+ends approvals. Exercise the Windows descriptor ACL and both tokens on Windows.
+
 ## Chromium browser extension
 
 Build and [load the unpacked extension](BROWSER.md#chromium). Verify the installer

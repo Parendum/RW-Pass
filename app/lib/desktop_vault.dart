@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'models.dart';
+import 'mcp_service.dart';
 import 'vault_controller.dart';
 import 'vault_icon.dart';
 import 'password_text_style.dart';
@@ -1017,6 +1018,7 @@ class _DesktopVaultState extends State<DesktopVault> {
         key: ValueKey('group-${group.id}'),
         title: group.name,
         groupId: group.id,
+        mcp: group.mcp,
         depth: row.depth + 1,
         icon: VaultIcon(
           iconId: group.iconId,
@@ -1182,7 +1184,7 @@ class _DesktopVaultState extends State<DesktopVault> {
     required VoidCallback tap,
     int depth = 0,
     Widget? toggle,
-    VoidCallback? manage,
+    McpAccess? mcp,
     ValueChanged<Offset>? contextMenu,
   }) => GestureDetector(
     key: key,
@@ -1198,7 +1200,10 @@ class _DesktopVaultState extends State<DesktopVault> {
           child: LayoutBuilder(
             builder: (context, box) {
               // Preserve room for the name and badge in a narrow tree.
-              final available = math.max(5.0, box.maxWidth - 116);
+              final available = math.max(
+                5.0,
+                box.maxWidth - (mcp?.allowed == true ? 136 : 116),
+              );
               final indentation = math.min(
                 5 + depth * (available / 4).clamp(5.0, 13.0),
                 available,
@@ -1222,6 +1227,10 @@ class _DesktopVaultState extends State<DesktopVault> {
                       ),
                     ),
                     const SizedBox(width: 6),
+                    if (mcp != null && mcp.allowed) ...[
+                      _mcpIcon(mcp, 'group-mcp-$groupId'),
+                      const SizedBox(width: 5),
+                    ],
                     EntryCountBadge(
                       c.vault!.entryCount(groupId),
                       selected: c.groupId == groupId,
@@ -1456,6 +1465,7 @@ class _DesktopVaultState extends State<DesktopVault> {
 
   String _columnValue(VaultEntry entry, EntryColumn column) => switch (column) {
     EntryColumn.otp => entry.hasOtp ? '1' : '0',
+    EntryColumn.mcp => entry.mcp.allowed ? '1' : '0',
     EntryColumn.title => entry.title,
     EntryColumn.username => entry.username,
     // The table never discloses passwords, even when this column is enabled.
@@ -1630,6 +1640,7 @@ class _DesktopVaultState extends State<DesktopVault> {
     Widget label() => column.iconOnly
         ? Icon(switch (column) {
             EntryColumn.hasAttachments => Icons.attach_file,
+            EntryColumn.mcp => Icons.hub_outlined,
             EntryColumn.passwordStrength => Icons.lock_outline,
             EntryColumn.backgroundColor => Icons.palette_outlined,
             _ => Icons.access_time,
@@ -1786,7 +1797,30 @@ class _DesktopVaultState extends State<DesktopVault> {
     );
   }
 
+  Widget _mcpIcon(McpAccess access, String key) {
+    final label = access.allowed
+        ? (access.mode == 'allow'
+              ? 'Shared with MCP'
+              : 'Shared with MCP via folder')
+        : (access.mode == 'deny' ? 'Excluded from MCP' : 'Not shared with MCP');
+    return Tooltip(
+      message: label,
+      child: Icon(
+        access.allowed ? Icons.hub_outlined : Icons.remove_rounded,
+        key: ValueKey(key),
+        semanticLabel: label,
+        size: 15,
+        color: access.allowed
+            ? const Color(0xff84d9c9)
+            : const Color(0xff80888b),
+      ),
+    );
+  }
+
   Widget _entryCell(VaultEntry entry, EntryColumn column) {
+    if (column == EntryColumn.mcp) {
+      return _mcpIcon(entry.mcp, 'entry-mcp-${entry.id}');
+    }
     if (column == EntryColumn.hasAttachments) {
       return entry.hasAttachments
           ? Tooltip(
@@ -2120,6 +2154,7 @@ class _DesktopVaultState extends State<DesktopVault> {
   Future<void> groupMenu(VaultGroup group, Offset point) async {
     if (c.busy) return;
     selectGroup(group.id);
+    final snapshot = c.vault;
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final localPoint = overlay.globalToLocal(point);
@@ -2149,6 +2184,48 @@ class _DesktopVaultState extends State<DesktopVault> {
             ),
           ),
         ],
+        if (McpService.supported) ...[
+          PopupMenuItem(
+            key: ValueKey('mcp-toggle-${group.id}'),
+            value: group.mcp.allowed ? 'mcp-deny' : 'mcp-allow',
+            enabled: !group.mcp.blocked,
+            height: 30,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.hub_outlined,
+                  size: 15,
+                  color: group.mcp.allowed ? const Color(0xff84d9c9) : muted,
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  group.mcp.blocked
+                      ? 'MCP unavailable'
+                      : group.mcp.allowed
+                      ? 'Exclude from MCP'
+                      : 'Share with MCP…',
+                  style: const TextStyle(
+                    color: Color(0xffe1e3e4),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (!group.mcp.blocked && group.mcp.mode != 'inherit')
+            PopupMenuItem(
+              value: 'mcp-inherit',
+              height: 30,
+              child: Text(
+                group.parentId == null
+                    ? 'Reset MCP rule'
+                    : 'Use parent MCP rule',
+                style: const TextStyle(color: Color(0xffe1e3e4), fontSize: 12),
+              ),
+            ),
+          const PopupMenuDivider(),
+        ],
         const PopupMenuItem(
           value: 'rename',
           height: 30,
@@ -2167,7 +2244,11 @@ class _DesktopVaultState extends State<DesktopVault> {
         ),
       ],
     );
-    if (mounted && c.vault != null && !c.busy && action != null) {
+    if (mounted &&
+        snapshot != null &&
+        identical(snapshot, c.vault) &&
+        !c.busy &&
+        action != null) {
       selectGroup(group.id);
       if (action.startsWith('sort-')) {
         await sortGroup(group.id, action == 'sort-descending');

@@ -1,7 +1,18 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+class McpAccess {
+  McpAccess(dynamic data)
+    : mode = data?['mode'] as String? ?? 'inherit',
+      allowed = data?['allowed'] == true,
+      blocked = data?['blocked'] == true;
+  final String mode;
+  final bool allowed;
+  final bool blocked;
+}
+
 class VaultEntry {
+  McpAccess get mcp => McpAccess(data['mcp']);
   VaultEntry(this.data, {this.customIcon});
   final Uint8List? customIcon;
   int? get iconId => data['icon_id'] as int?;
@@ -67,7 +78,8 @@ class VaultEntry {
 
 class VaultGroup {
   VaultGroup(Map<String, dynamic> data, {this.customIcon})
-    : id = data['id']?.toString() ?? '',
+    : mcp = McpAccess(data['mcp']),
+      id = data['id']?.toString() ?? '',
       name = data['name']?.toString() ?? 'Group',
       parentId = data['parent_id']?.toString(),
       iconId = data['icon_id'] as int?,
@@ -78,6 +90,7 @@ class VaultGroup {
   final String id;
   final String name;
   final String? parentId;
+  final McpAccess mcp;
 }
 
 class Vault {
@@ -106,6 +119,7 @@ class Vault {
       }
     }
     return Vault._(
+      data['session_id'] as String?,
       data['name']?.toString() ?? 'My vault',
       data['path']?.toString() ?? '',
       (data['groups'] as List? ?? []).map((g) {
@@ -118,7 +132,8 @@ class Vault {
       }).toList(),
     );
   }
-  Vault._(this.name, this.path, this.groups, this.entries) {
+  final String? sessionId;
+  Vault._(this.sessionId, this.name, this.path, this.groups, this.entries) {
     // Count once per snapshot, using the same direct membership as group selection.
     for (final entry in entries) {
       final id = entry.groupId;

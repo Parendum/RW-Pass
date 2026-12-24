@@ -77,7 +77,13 @@ void main() {
         await openSettings(tester, size: const Size(1200, 800), scale: scale);
         final version = find.text('RW Pass 2.7.4 (build 42)').hitTestable();
         expect(version, findsOneWidget);
-        expect(tabLabels(tester), ['General', 'Security', 'Sync', 'Browser']);
+        expect(tabLabels(tester), [
+          'General',
+          'Security',
+          'Sync',
+          'Browser',
+          'MCP',
+        ]);
         expect(page('general').hitTestable(), findsOneWidget);
         expect(find.text('Interface size'), findsOneWidget);
         expect(find.byKey(const ValueKey('close-to-tray')), findsOneWidget);
@@ -117,6 +123,8 @@ void main() {
           find.text('Publish this vault to system autofill'),
           findsNothing,
         );
+        await chooseTab(tester, 'MCP');
+        expect(find.text('Enable local MCP server'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.tap(find.text('Close'));
         await tester.pumpAndSettle();
@@ -127,11 +135,17 @@ void main() {
   }
 
   testWidgets(
-    'Narrow desktop keeps all four sections and close action usable at 125%',
+    'Narrow desktop keeps all desktop sections and close action usable at 125%',
     (tester) async {
       await openSettings(tester, size: const Size(650, 460), scale: 125);
-      expect(tabLabels(tester), ['General', 'Security', 'Sync', 'Browser']);
-      for (final label in ['Security', 'Sync', 'Browser', 'General']) {
+      expect(tabLabels(tester), [
+        'General',
+        'Security',
+        'Sync',
+        'Browser',
+        'MCP',
+      ]);
+      for (final label in ['Security', 'Sync', 'Browser', 'MCP', 'General']) {
         await chooseTab(tester, label);
         expect(page(label.toLowerCase()).hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);

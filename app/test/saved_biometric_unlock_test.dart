@@ -35,8 +35,8 @@ class DelayedAcceptController extends VaultController {
   final accepted = Completer<void>();
   final finishAccept = Completer<void>();
   @override
-  Future<void> accept(dynamic data, {int? epoch}) async {
-    await super.accept(data, epoch: epoch);
+  Future<void> accept(dynamic data, {int? epoch, bool resetIdle = true}) async {
+    await super.accept(data, epoch: epoch, resetIdle: resetIdle);
     accepted.complete();
     await finishAccept.future;
   }

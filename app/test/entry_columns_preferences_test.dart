@@ -58,12 +58,13 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('fresh defaults match KeePassXC column order and automatic widths', () {
+  test('fresh defaults include MCP alongside the KeePassXC indicators', () {
     final layout = EntryColumnLayout.defaults();
     expect(layout.order, EntryColumn.values);
     expect(layout.visible, {
       EntryColumn.hasAttachments,
       EntryColumn.otp,
+      EntryColumn.mcp,
       EntryColumn.title,
       EntryColumn.username,
       EntryColumn.url,
@@ -74,6 +75,7 @@ void main() {
     expect(EntryColumn.values.map((column) => column.name), [
       'hasAttachments',
       'otp',
+      'mcp',
       'title',
       'username',
       'password',
@@ -92,6 +94,7 @@ void main() {
     expect(EntryColumn.values.map((column) => column.label), [
       'Has attachments',
       'Has TOTP',
+      'MCP',
       'Title',
       'Username',
       'Password',
@@ -108,6 +111,7 @@ void main() {
       'Group path',
     ]);
     expect(EntryColumn.values.map((column) => column.defaultWidth), [
+      40,
       40,
       40,
       220,
@@ -128,6 +132,7 @@ void main() {
     expect(EntryColumn.values.where((column) => column.iconOnly), [
       EntryColumn.hasAttachments,
       EntryColumn.otp,
+      EntryColumn.mcp,
       EntryColumn.passwordStrength,
       EntryColumn.backgroundColor,
     ]);
@@ -155,6 +160,7 @@ void main() {
       expect(layout.order.take(8).map((column) => column.name), oldIds);
       expect(layout.order.skip(8).map((column) => column.name), [
         'hasAttachments',
+        'mcp',
         'expires',
         'created',
         'modified',
@@ -176,6 +182,33 @@ void main() {
         EntryColumnLayout.fromJson(layout.toJson()).toJson(),
         layout.toJson(),
       );
+    },
+  );
+
+  test(
+    'MCP appears in an existing desktop layout but can be hidden permanently',
+    () {
+      final oldOrder = EntryColumn.values
+          .where((c) => c != EntryColumn.mcp)
+          .map((c) => c.name)
+          .toList();
+      final migrated = EntryColumnLayout.fromJson({
+        'version': 1,
+        'order': oldOrder,
+        'visible': ['title', 'otp'],
+        'widths': {'title': 300},
+      });
+      expect(migrated.visible, {
+        EntryColumn.title,
+        EntryColumn.otp,
+        EntryColumn.mcp,
+      });
+      expect(migrated.order, EntryColumn.values);
+      expect(migrated.widths[EntryColumn.title], 300);
+      final hidden = migrated.copyWith(visible: {EntryColumn.title});
+      expect(EntryColumnLayout.fromJson(hidden.toJson()).visible, {
+        EntryColumn.title,
+      });
     },
   );
 
@@ -501,7 +534,7 @@ void main() {
     expect(VaultEntry({'background_color': '#12345'}).backgroundColor, isNull);
   });
 
-  testWidgets('compact chooser scrolls through all16 column options', (
+  testWidgets('compact chooser scrolls through all 17 column options', (
     tester,
   ) async {
     await tester.pumpWidget(

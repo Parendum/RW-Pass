@@ -108,3 +108,4 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   COMPONENT Runtime)
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../../core/target/release/rw_pass_core.dll" DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
+install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/../../mcp/target/release/rw-pass-mcp.exe" DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)

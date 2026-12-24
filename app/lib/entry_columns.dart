@@ -2,6 +2,7 @@
 enum EntryColumn {
   hasAttachments('Has attachments', 40),
   otp('Has TOTP', 40),
+  mcp('MCP', 40),
   title('Title', 220),
   username('Username', 180),
   password('Password', 160),
@@ -21,7 +22,7 @@ enum EntryColumn {
   final String label;
   final double defaultWidth;
   bool get iconOnly => switch (this) {
-    hasAttachments || otp || passwordStrength || backgroundColor => true,
+    hasAttachments || otp || mcp || passwordStrength || backgroundColor => true,
     _ => false,
   };
 }
@@ -86,16 +87,25 @@ class EntryColumnLayout {
         }
       }
     }
-    return EntryColumnLayout(
-      order: decodeColumns(value['order']),
-      visible: decodeColumns(value['visible']),
-      widths: widths,
-    );
+    final order = decodeColumns(value['order'])?.toList();
+    final visible = decodeColumns(value['visible'])?.toSet();
+    // Upgrade complete pre-MCP layouts once, preserving manual ordering
+    // and future decisions to hide the new column.
+    if (order != null &&
+        !order.contains(EntryColumn.mcp) &&
+        order.toSet().length == EntryColumn.values.length - 1 &&
+        visible != null &&
+        visible.isNotEmpty) {
+      order.insert(order.indexOf(EntryColumn.otp) + 1, EntryColumn.mcp);
+      visible.add(EntryColumn.mcp);
+    }
+    return EntryColumnLayout(order: order, visible: visible, widths: widths);
   }
 
   static const _defaultVisible = {
     EntryColumn.hasAttachments,
     EntryColumn.otp,
+    EntryColumn.mcp,
     EntryColumn.title,
     EntryColumn.username,
     EntryColumn.url,

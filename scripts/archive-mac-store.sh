@@ -18,6 +18,10 @@ if [[ "${2:-}" != --verify ]]; then
 fi
 app="$archive/Products/Applications/rw_pass.app"
 codesign --verify --deep --strict "$app"
+[[ ! -e "$app/Contents/MacOS/rw-pass-mcp" ]] || {
+  echo "The standalone MCP helper must be excluded from this archive." >&2
+  exit 1
+}
 universal() {
   local archs
   archs=" $(lipo -archs "$1") "

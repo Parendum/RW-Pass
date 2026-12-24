@@ -179,6 +179,7 @@ void main() {
       expect(c.entryColumnLayout.visible, {
         EntryColumn.hasAttachments,
         EntryColumn.otp,
+        EntryColumn.mcp,
         EntryColumn.title,
         EntryColumn.username,
         EntryColumn.url,
@@ -296,6 +297,7 @@ void main() {
       EntryColumn.hasAttachments,
       EntryColumn.modified,
       EntryColumn.otp,
+      EntryColumn.mcp,
       EntryColumn.username,
       EntryColumn.url,
       EntryColumn.notes,
@@ -353,9 +355,10 @@ void main() {
         final visible = c.entryColumnLayout.order
             .where(c.entryColumnLayout.visible.contains)
             .toList();
-        expect(visible.take(4), [
+        expect(visible.take(5), [
           EntryColumn.hasAttachments,
           EntryColumn.otp,
+          EntryColumn.mcp,
           EntryColumn.title,
           EntryColumn.username,
         ]);
@@ -420,9 +423,10 @@ void main() {
       final original = c.entryColumnLayout.toJson();
       await chooseColumns(tester);
       await tester.tap(key('column-check-password'));
-      await tester.tap(key('column-up-title'));
-      await tester.pump();
-      await tester.tap(key('column-up-title'));
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(key('column-up-title'));
+        await tester.pump();
+      }
       await tester.pumpAndSettle();
       expect(
         tester.getRect(key('column-option-title')).top,
@@ -434,9 +438,10 @@ void main() {
       expect(header(EntryColumn.password), findsNothing);
       await chooseColumns(tester);
       await tester.tap(key('column-check-password'));
-      await tester.tap(key('column-up-title'));
-      await tester.pump();
-      await tester.tap(key('column-up-title'));
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(key('column-up-title'));
+        await tester.pump();
+      }
       await tester.pumpAndSettle();
       await tester.tap(find.text('Apply'));
       await tester.pumpAndSettle();

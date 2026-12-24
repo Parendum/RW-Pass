@@ -2,6 +2,7 @@
 mod browser;
 mod browser_connections;
 mod error;
+mod mcp;
 mod otp;
 mod password;
 mod schema;
@@ -96,7 +97,7 @@ fn dispatch(request: &Value) -> Result<Value> {
             } else {
                 Vault::create(request)?
             };
-            let result = v.json();
+            let result = v.snapshot();
             *state = Some(v);
             return Ok(result);
         }
@@ -124,6 +125,10 @@ fn dispatch(request: &Value) -> Result<Value> {
     }
     match op {
         "list" => (),
+        "mcp_access" => {
+            mcp::set_access(v, request)?;
+        }
+        "mcp_call" => return mcp::call(v, request),
         "browser_connections" => return Ok(browser_connections::list(v)),
         "browser_connection_remove" => browser_connections::remove(v, required(request, "id")?)?,
         "entry_strength" => return v.entry_strength(request),
@@ -136,11 +141,13 @@ fn dispatch(request: &Value) -> Result<Value> {
             }
         }
         "save_as" => v.save_as(std::path::Path::new(required(request, "path")?))?,
-        "upsert_entry" => v.upsert(
-            request
-                .get("entry")
-                .ok_or_else(|| Error::new("invalid_request", "Missing entry"))?,
-        )?,
+        "upsert_entry" => {
+            v.upsert(
+                request
+                    .get("entry")
+                    .ok_or_else(|| Error::new("invalid_request", "Missing entry"))?,
+            )?;
+        }
         "delete_entry" => v.delete_entry(required(request, "id")?)?,
         "move_entries" => v.move_entries(request)?,
         "create_group" => v.create_group(request)?,
@@ -154,7 +161,7 @@ fn dispatch(request: &Value) -> Result<Value> {
         "otp_remove" => v.otp_remove(request)?,
         _ => return Err(Error::new("unknown_operation", "Unknown operation")),
     }
-    Ok(v.json())
+    Ok(v.snapshot())
 }
 fn wipe(value: &mut Value) {
     match value {

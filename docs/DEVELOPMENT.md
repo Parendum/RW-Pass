@@ -284,6 +284,7 @@ See [Linux installation](../README.md#linux) for desktop registration and upgrad
 | `core/` | Rust KDBX engine, cryptography integration, random generation, file safety, SFTP/sync, C ABI |
 | `app/lib/` | Shared Flutter interface, session controller, worker-isolate FFI, browser bridge |
 | `app/{linux,macos,ios,android,windows}/` | Platform runners, protected storage, biometric and autofill code |
+| `mcp/` | [Local MCP stdio helper](MCP.md) bundled by direct desktop builds. See [MCP tests](QA.md#local-mcp). |
 | `browser/` | RW Pass extension and Rust native host with official KeePassXC-Browser compatibility |
 | `integration/` | Independent KeePassXC/SFTP/browser transport tests |
 | `app/integration_test/` | Real Flutter → Rust create/edit/lock/reopen workflow |

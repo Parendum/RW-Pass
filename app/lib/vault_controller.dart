@@ -501,7 +501,7 @@ class VaultController extends ChangeNotifier {
     }
   }
 
-  Future<void> accept(dynamic data, {int? epoch}) async {
+  Future<void> accept(dynamic data, {int? epoch, bool resetIdle = true}) async {
     if (_disposed || (epoch != null && epoch != _epoch)) return;
     if (vault?.path != data['path']) syncState = 'SFTP vault';
     if (_queryPath != data['path']) _query = '';
@@ -517,7 +517,7 @@ class VaultController extends ChangeNotifier {
     await preferences?.setString('lastPath', lastPath);
     if (!vault!.entries.any((e) => e.id == selectedId)) selectedId = null;
     if (!vault!.groups.any((g) => g.id == groupId)) groupId = null;
-    touch();
+    if (resetIdle) touch();
     if (_disposed || (epoch != null && epoch != _epoch)) return;
     if (autofill) {
       try {

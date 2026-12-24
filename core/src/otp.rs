@@ -346,6 +346,21 @@ impl Config {
     pub fn json(&self) -> Value {
         json!({"secret":self.secret.as_str(),"digits":self.digits,"period":self.period,"algorithm":self.algorithm.name(),"steam":self.steam})
     }
+    // Check for a duplicate of this seed in an otherwise shareable field
+    // without exporting the configured secret to the caller.
+    pub(crate) fn contains_seed(&self, field: &str) -> bool {
+        if field.len() < self.secret.len() {
+            return false;
+        }
+        let normalized = Zeroizing::new(
+            field
+                .chars()
+                .filter(|ch| !ch.is_ascii_whitespace() && *ch != '-')
+                .map(|ch| ch.to_ascii_uppercase())
+                .collect::<String>(),
+        );
+        normalized.contains(self.secret.as_str())
+    }
     pub fn uri(&self, title: &str, username: &str) -> Zeroizing<String> {
         // KeePassium recognizes a magic Steam issuer/label without an encoder.
         // Avoid accidentally changing a normal TOTP into Steam mode.
