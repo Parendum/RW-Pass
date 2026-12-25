@@ -29,6 +29,7 @@
 		33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F42044A3C60003C045 /* MainMenu.xib */; };
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
 		46C63D5E95251D559362B367 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C008930E7350741ED470168 /* SafariWebExtensionHandler.swift */; };
+		5A61C269F8E301B421E7C3FF /* AutoType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2230BD0E649BE5CE43914DE0 /* AutoType.swift */; };
 		4A61C269F8E301B421E7C3FF /* PlatformBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1230BD0E649BE5CE43914DE0 /* PlatformBridge.swift */; };
 		601DECD98B11CA6FC56C4205 /* RWKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10C672DC88A8E4FFEA994CCA /* RWKeychain.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
@@ -89,6 +90,7 @@
 /* Begin PBXFileReference section */
 		0C008930E7350741ED470168 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
 		10C672DC88A8E4FFEA994CCA /* RWKeychain.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RWKeychain.swift; sourceTree = "<group>"; };
+		2230BD0E649BE5CE43914DE0 /* AutoType.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutoType.swift; sourceTree = "<group>"; };
 		1230BD0E649BE5CE43914DE0 /* PlatformBridge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlatformBridge.swift; sourceTree = "<group>"; };
 		16DF1CD3877FD541DEA4929F /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
 		1C96198319230D368A6674AF /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
@@ -250,6 +252,7 @@
 				33CC11242044D66E0003C045 /* Resources */,
 				33BA886A226E78AF003329D5 /* Configs */,
 				10C672DC88A8E4FFEA994CCA /* RWKeychain.swift */,
+				2230BD0E649BE5CE43914DE0 /* AutoType.swift */,
 				1230BD0E649BE5CE43914DE0 /* PlatformBridge.swift */,
 			);
 			path = Runner;
@@ -587,6 +590,7 @@
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 				601DECD98B11CA6FC56C4205 /* RWKeychain.swift in Sources */,
+				5A61C269F8E301B421E7C3FF /* AutoType.swift in Sources */,
 				4A61C269F8E301B421E7C3FF /* PlatformBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

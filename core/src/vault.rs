@@ -261,7 +261,7 @@ impl Vault {
             }
             let mut attachment_names: Vec<_> = e.attachments_named().map(|(name,_)|name).collect();
             attachment_names.sort_unstable();
-            json!({"mcp":policy.entry(&e),"id":e.id().to_string(),"group_id":e.parent().id().to_string(),"title":e.get_title().unwrap_or(""),"username":e.get_username().unwrap_or(""),"password":e.get_password().unwrap_or(""),"url":e.get_url().unwrap_or(""),"notes":e.get(fields::NOTES).unwrap_or(""),"history_count":e.history.as_ref().map(|h| h.get_entries().len()).unwrap_or(0),"attachment_count":attachment_names.len(),"attachment_names":attachment_names,"created_at":e.times.creation.map(|time|time.format("%Y-%m-%dT%H:%M:%SZ").to_string()),"modified_at":e.times.last_modification.map(|time|time.format("%Y-%m-%dT%H:%M:%SZ").to_string()),"expires_at":e.times.expiry.map(|time|time.format("%Y-%m-%dT%H:%M:%SZ").to_string()),"expires":e.times.expires.unwrap_or(false),"background_color":e.background_color.as_ref().map(ToString::to_string),"size_bytes":entry_size(&e),"icon_id":icon_id,"custom_icon_uuid":custom_icon_uuid,"otp":otp::status(&e)})
+            json!({"auto_type":crate::auto_type::editor_value(&e),"mcp":policy.entry(&e),"id":e.id().to_string(),"group_id":e.parent().id().to_string(),"title":e.get_title().unwrap_or(""),"username":e.get_username().unwrap_or(""),"password":e.get_password().unwrap_or(""),"url":e.get_url().unwrap_or(""),"notes":e.get(fields::NOTES).unwrap_or(""),"history_count":e.history.as_ref().map(|h| h.get_entries().len()).unwrap_or(0),"attachment_count":attachment_names.len(),"attachment_names":attachment_names,"created_at":e.times.creation.map(|time|time.format("%Y-%m-%dT%H:%M:%SZ").to_string()),"modified_at":e.times.last_modification.map(|time|time.format("%Y-%m-%dT%H:%M:%SZ").to_string()),"expires_at":e.times.expiry.map(|time|time.format("%Y-%m-%dT%H:%M:%SZ").to_string()),"expires":e.times.expires.unwrap_or(false),"background_color":e.background_color.as_ref().map(ToString::to_string),"size_bytes":entry_size(&e),"icon_id":icon_id,"custom_icon_uuid":custom_icon_uuid,"otp":otp::status(&e)})
         }).collect();
         entries.sort_by_key(|e| e["title"].as_str().unwrap_or("").to_lowercase());
         let (custom_icons, custom_icons_omitted) = self.snapshot_icons(&referenced_icons);
@@ -428,6 +428,16 @@ impl Vault {
                 ));
             }
         }
+        let auto_type = v
+            .get("auto_type_edit")
+            .map(|x| -> Result<&str> {
+                let seq = x
+                    .as_str()
+                    .ok_or_else(|| Error::new("invalid_request", "Invalid Auto-Type sequence"))?;
+                crate::auto_type::validate_edit(seq)?;
+                Ok(seq)
+            })
+            .transpose()?;
         let id = existing.unwrap_or_else(|| {
             self.db
                 .group_mut(group.unwrap_or(self.db.root().id()))
@@ -463,6 +473,13 @@ impl Vault {
                 ("notes", fields::NOTES),
             ] {
                 entry.set_protected(field, v.get(input).and_then(Value::as_str).unwrap_or(""));
+            }
+        }
+        if let Some(seq) = auto_type {
+            let settings = entry.autotype.get_or_insert_with(Default::default);
+            settings.enabled = seq != "off";
+            if settings.enabled {
+                settings.default_sequence = (!seq.is_empty()).then(|| seq.to_owned());
             }
         }
         self.dirty = true;

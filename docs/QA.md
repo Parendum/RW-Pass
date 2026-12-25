@@ -19,7 +19,10 @@ bundle="$PWD/app/build/macos/Build/Products/Release/rw_pass.app/Contents"
 codesign --verify --deep --strict "$bundle/.."
 (cd app && RW_PASS_MCP="$bundle/MacOS/rw-pass-mcp" \
   RW_PASS_CORE_LIBRARY="$bundle/Frameworks/librw_pass_core.dylib" \
-  flutter test --no-pub test/mcp_native_test.dart test/mcp_settings_test.dart)
+  flutter test --no-pub test/mcp_native_test.dart test/mcp_settings_test.dart test/mcp_auto_type_test.dart)
+mkdir -p artifacts/autotype
+swiftc app/macos/Runner/AutoType.swift integration/auto_type/main.swift -o artifacts/autotype/guards
+artifacts/autotype/guards
 ```
 
 The native test redirects the helper and socket to a temporary directory.
@@ -37,6 +40,25 @@ Verify the agent sees only the intended entries, gets the current code without
 the seed, and cannot choose a private destination. Check newly created items
 in the app after locking and reopening. Confirm replacing the vault from SFTP
 ends approvals. Exercise the Windows descriptor ACL and both tokens on Windows.
+
+### Auto-Type manual checks on macOS
+
+The native MCP test exercises the helper and KDBX with a simulated keyboard
+channel. The Swift harness checks real event encoding without posting events.
+For a live check, use a disposable HTTPS form and follow the
+[Auto-Type setup](MCP.md#auto-type-on-direct-macos-builds). Never use a
+personal vault in these tests.
+
+- Try without Accessibility, on a different origin, in the address bar,
+  and in a plain text field for a password. Expect no credential input.
+- Check the default on a two-field page, a double Tab sequence with an
+  intermediate checkbox, and `totp` on a separate page. Test punctuation,
+  non-ASCII text and a password containing literal braces. Verify the form
+  does not receive an Enter event and the clipboard is unchanged.
+- Switch windows or lock during a sequence and check that typing stops.
+  Check **Type only** denies both read tools before and after reopening.
+  Try the integrated browser separately. Record whether it exposes OS
+  focus, a secure password control and the web origin.
 
 ## Chromium browser extension
 

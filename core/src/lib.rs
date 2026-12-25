@@ -1,4 +1,5 @@
 //! RW Pass core. The only exported ABI is synchronous JSON request/response.
+mod auto_type;
 mod browser;
 mod browser_connections;
 mod error;
@@ -128,6 +129,7 @@ fn dispatch(request: &Value) -> Result<Value> {
         "mcp_access" => {
             mcp::set_access(v, request)?;
         }
+        "mcp_auto_type" => return auto_type::prepare(v, request),
         "mcp_call" => return mcp::call(v, request),
         "browser_connections" => return Ok(browser_connections::list(v)),
         "browser_connection_remove" => browser_connections::remove(v, required(request, "id")?)?,

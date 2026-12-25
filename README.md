@@ -44,7 +44,7 @@ autofill. Use local files or your own SFTP server, including while offline.
 - Portable Rust SFTP with password, private-key-file or built-in SSH-key authentication, explicit SHA256 host-key acceptance, encrypted offline cache, atomic uploads, retained encrypted backups and divergence detection.
 - Apple Keychain biometric unlock, Android biometric-bound Keystore unlock, and opt-in Linux fprintd + Secret Service convenience unlock.
 - A real iOS credential-provider extension and Android AutofillService. Both require authentication before releasing explicitly published credentials.
-- Optional [local MCP integration](docs/MCP.md) for desktop agents. Share folders or entries, exclude sensitive items and approve access once per connection and unlocked vault. Agents can create new shared entries.
+- Optional [local MCP integration](docs/MCP.md) for desktop agents. Share folders or entries, exclude sensitive items and approve access once per connection and unlocked vault. Agents can create new shared entries. Direct macOS builds also offer [Auto-Type patterns](docs/MCP.md#auto-type-on-direct-macos-builds) for HTTPS login forms.
 - Desktop browser integration with RW Pass Browser for Firefox, Safari on macOS and a [local Chromium build](docs/BROWSER.md#chromium). The official KeePassXC-Browser is also supported. Paired extensions receive matching logins for their own dropdown while the vault is unlocked. Saving/updating and fresh standalone TOTP requests require approval.
 - Separate Rust/Flutter projects, platform build scripts, interoperability tests and platform documentation.
 

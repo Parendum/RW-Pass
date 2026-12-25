@@ -17,7 +17,7 @@ fn tools() -> Value {
     let mut add = |name: &str, description: &str, properties: Value, required: &[&str]| {
         list.push(json!({"name":name,"description":description,
             "inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},
-            "annotations":{"readOnlyHint":name!="create_entry","destructiveHint":false,"openWorldHint":false}}));
+            "annotations":{"readOnlyHint":!matches!(name,"create_entry"|"auto_type"),"destructiveHint":name=="auto_type","openWorldHint":name=="auto_type"}}));
     };
     add("search_entries","Find shared entries by title, username or URL. Returns metadata only. Use next_offset for more results.",
         json!({"query":string,"offset":offset}), &[]);
@@ -33,6 +33,9 @@ fn tools() -> Value {
         json!({"id":string}), &["id"]);
     add("create_entry","Save a NEW shared entry. Omit group_id for the MCP inbox or use a shared folder ID. Never overwrites. Do not automatically retry.",
         json!({"title":string,"username":string,"password":string,"url":string,"notes":string,"group_id":string}), &["title"]);
+    #[cfg(target_os = "macos")]
+    add("auto_type", "Type from one shared entry into the already focused field of the matching HTTPS site on macOS. Focus the empty field first. Default: saved pattern or username, Tab, password. Use totp for a second page. No Enter or secrets returned. Never retry automatically, partial typing is possible.",
+        json!({"id":string,"pattern":{"type":"string","enum":["entry","login","username","password","totp"],"default":"entry"}}), &["id"]);
     json!({"tools":list})
 }
 

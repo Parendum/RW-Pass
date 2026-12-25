@@ -6,6 +6,7 @@ import 'package:rw_pass/entry_count_badge.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rw_pass/mcp_service.dart';
+import 'package:rw_pass/mcp_auto_type.dart';
 import 'package:rw_pass/mcp_settings.dart';
 import 'package:rw_pass/models.dart';
 import 'package:rw_pass/vault_controller.dart';
@@ -128,6 +129,31 @@ void main() {
       await press('Edit entry');
       await press('Folder');
       expect(find.text('Shared via folder'), findsOneWidget);
+      if (McpAutoType.supported) {
+        await press('Type only');
+        expect(find.text('Auto-Type only'), findsOneWidget);
+        await tester.tap(key('auto-type-pattern'));
+        await tester.pumpAndSettle();
+        await press('Custom sequence…');
+        await tester.enterText(key('custom-auto-type'), '{USERNAME}{ENTER}');
+        await press('Save entry');
+        expect(
+          find.textContaining('Invalid Auto-Type sequence'),
+          findsOneWidget,
+        );
+        await tester.enterText(
+          key('custom-auto-type'),
+          '{username}{tab}{password}',
+        );
+        await press('Save entry');
+        expect(core.arguments.last['mode'], 'type');
+        expect(
+          core.arguments.last['entry']['auto_type_edit'],
+          '{USERNAME}{TAB}{PASSWORD}',
+        );
+        await rightClick('entry-a');
+        await press('Edit entry');
+      }
       await press('Off');
       await press('Save entry');
       expect(core.requests.last, 'mcp_access');

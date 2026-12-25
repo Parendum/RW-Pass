@@ -28,6 +28,9 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
   private var closeToTray = true
   private var quitPending = false
   private let vaultAccess = VaultAccess()
+  #if !RW_PASS_APP_STORE
+  private var autoType: AutoType?
+  #endif
   private var safariHelper: Process?
   private var safariLifetime: Pipe?
   private var backgroundObservers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -43,6 +46,25 @@ final class DesktopBridge: NSObject, NSWindowDelegate {
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { result(false); return }
       switch call.method {
+      #if !RW_PASS_APP_STORE
+      case "autoTypePermission", "autoTypeBegin", "autoTypeSend", "autoTypeEnd":
+        guard !self.vaultAccess.sandboxed else { result(false); return }
+        let args = call.arguments as? [String: Any] ?? [:]
+        switch call.method {
+        case "autoTypePermission":
+          result(AutoType.permission(prompt: args["prompt"] as? Bool == true))
+        case "autoTypeBegin":
+          self.autoType = AutoType(origin: args["origin"] as? String ?? "")
+          result(self.autoType != nil)
+        case "autoTypeSend":
+          let sent = self.autoType?.send(args) == true
+          if !sent { self.autoType = nil }
+          result(sent)
+        default:
+          self.autoType = nil
+          result(true)
+        }
+      #endif
       case "isSandboxed":
         result(self.vaultAccess.sandboxed)
       case "authorizeFile":

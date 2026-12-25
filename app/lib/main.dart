@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'core_bridge.dart';
 import 'models.dart';
 import 'mcp_service.dart';
+import 'mcp_auto_type.dart';
 import 'mcp_settings.dart';
 import 'mac_file_access.dart';
 import 'vault_icon.dart';
@@ -185,7 +186,13 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
       );
       await desktopWindow.show();
       if (!mounted || expired || _quitting || c.vault != vault) return false;
-      return confirmMcp(context, vault, name, cancelled);
+      return confirmMcp(
+        context,
+        vault,
+        name,
+        cancelled,
+        autoType: mcp.autoTypeEnabled,
+      );
     });
     c.addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
@@ -2701,6 +2708,74 @@ class _EntryEditorState extends State<_EntryEditor> {
   late String? group = widget.entry?.groupId ?? widget.groupId;
   late String mcpMode = widget.entry?.mcp.mode ?? 'inherit';
 
+  late final String originalPattern =
+      widget.entry?.data['auto_type'] as String? ?? '';
+  late String pattern =
+      autoTypePatterns.containsKey(originalPattern) ||
+          originalPattern == 'imported'
+      ? originalPattern
+      : 'custom';
+  late final customPattern = TextEditingController(
+    text: validAutoTypeSequence(originalPattern)
+        ? originalPattern
+        : '{USERNAME}{TAB}{PASSWORD}',
+  );
+  String get sequence =>
+      pattern == 'custom' ? customPattern.text.trim().toUpperCase() : pattern;
+
+  Widget _autoTypeRule() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        key: const ValueKey('auto-type-pattern'),
+        initialValue: pattern,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Auto-Type pattern'),
+        items: [
+          for (final option in autoTypePatterns.entries)
+            DropdownMenuItem(
+              value: option.key,
+              child: Text(option.value, overflow: TextOverflow.ellipsis),
+            ),
+          if (originalPattern == 'imported')
+            const DropdownMenuItem(
+              value: 'imported',
+              child: Text('Keep imported sequence'),
+            ),
+          const DropdownMenuItem(
+            value: 'custom',
+            child: Text('Custom sequence…'),
+          ),
+        ],
+        onChanged: (value) {
+          if (value != null) setState(() => pattern = value);
+        },
+      ),
+      if (pattern == 'custom')
+        TextField(
+          key: const ValueKey('custom-auto-type'),
+          controller: customPattern,
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: const InputDecoration(
+            labelText: 'Sequence',
+            helperMaxLines: 3,
+            helperText:
+                'Use {USERNAME}, {PASSWORD} and {TOTP} once each at most. Separate fields with 1–3 {TAB} tokens.',
+          ),
+        ),
+      if (pattern != 'off')
+        const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Text(
+            'MCP uses the saved HTTPS origin. Default follows the folder sequence. Auto-Type never presses Enter.',
+            style: TextStyle(fontSize: 12),
+          ),
+        ),
+    ],
+  );
+
   Widget _mcpRule() {
     final folder = widget.groups
         .where((g) => group == null ? g.parentId == null : g.id == group)
@@ -2709,9 +2784,13 @@ class _EntryEditorState extends State<_EntryEditor> {
     final blocked = access == null || access.blocked;
     final shared =
         !blocked &&
-        (mcpMode == 'allow' || mcpMode == 'inherit' && access.allowed);
+        (mcpMode == 'allow' ||
+            mcpMode == 'type' ||
+            mcpMode == 'inherit' && access.allowed);
     final status = blocked
         ? 'Unavailable in this folder'
+        : mcpMode == 'type'
+        ? 'Auto-Type only'
         : mcpMode == 'inherit'
         ? (shared ? 'Shared via folder' : 'Private via folder')
         : shared
@@ -2751,18 +2830,25 @@ class _EntryEditorState extends State<_EntryEditor> {
             key: const ValueKey('entry-mcp-rule'),
             showSelectedIcon: false,
             style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            segments: const [
-              ButtonSegment(
+            segments: [
+              const ButtonSegment(
                 value: 'inherit',
                 label: Text('Folder'),
                 tooltip: 'Use the folder rule',
               ),
-              ButtonSegment(
+              const ButtonSegment(
                 value: 'allow',
                 label: Text('On'),
                 tooltip: 'Share with MCP',
               ),
-              ButtonSegment(
+              if (McpAutoType.supported || mcpMode == 'type')
+                const ButtonSegment(
+                  value: 'type',
+                  label: Text('Type only'),
+                  tooltip:
+                      'Share metadata and allow typing, but deny password, notes and code reads',
+                ),
+              const ButtonSegment(
                 value: 'deny',
                 label: Text('Off'),
                 tooltip: 'Exclude from MCP',
@@ -2782,6 +2868,7 @@ class _EntryEditorState extends State<_EntryEditor> {
   String? error;
   @override
   void dispose() {
+    customPattern.dispose();
     for (final field in [title, username, password, url, notes]) {
       field.clear();
       field.dispose();
@@ -2822,6 +2909,7 @@ class _EntryEditorState extends State<_EntryEditor> {
               decoration: const InputDecoration(labelText: 'Group'),
             ),
             if (supportsDesktopScale && McpService.supported) _mcpRule(),
+            if (McpAutoType.supported) _autoTypeRule(),
             const SizedBox(height: 14),
             TextField(
               controller: username,
@@ -2912,6 +3000,19 @@ class _EntryEditorState extends State<_EntryEditor> {
       ),
       FilledButton(
         onPressed: () {
+          if (pattern == 'custom' && !validAutoTypeSequence(sequence)) {
+            setState(
+              () => error =
+                  'Invalid Auto-Type sequence. Use field tokens separated by Tab.',
+            );
+            return;
+          }
+          if (McpAutoType.supported && mcpMode == 'type' && sequence == 'off') {
+            setState(
+              () => error = 'Choose an Auto-Type pattern or change MCP access.',
+            );
+            return;
+          }
           if (title.text.trim().isEmpty) {
             setState(() => error = 'Give this entry a title.');
             return;
@@ -2919,6 +3020,8 @@ class _EntryEditorState extends State<_EntryEditor> {
           FocusScope.of(context).unfocus();
           Navigator.pop(context, {
             if (widget.entry != null) ...widget.entry!.data,
+            if (McpAutoType.supported && sequence != originalPattern)
+              'auto_type_edit': sequence,
             if (mcpMode != (widget.entry?.mcp.mode ?? 'inherit'))
               'mcp_mode': mcpMode,
             if (group != null) 'group_id': group,

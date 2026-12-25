@@ -33,7 +33,7 @@ fn invalid() -> Error {
 #[derive(Clone, Copy, Default, serde::Serialize)]
 pub(crate) struct Access {
     mode: Option<&'static str>,
-    allowed: bool,
+    pub(crate) allowed: bool,
     blocked: bool,
     // Unlike ordinary unmarked folders, an excluded inbox must not receive
     // implicit inserts. An explicit grant lower in the tree clears exclusion.
@@ -45,6 +45,7 @@ impl Access {
         let (mode, invalid) = match setting.map(value) {
             None => (None, false),
             Some(Some("v1:allow")) => (Some("allow"), false),
+            Some(Some("v2:type")) => (Some("type"), false),
             Some(Some("v1:deny")) => (Some("deny"), false),
             _ => (Some("deny"), true),
         };
@@ -54,7 +55,7 @@ impl Access {
         Self {
             mode,
             blocked,
-            allowed: !blocked && mode.map_or(self.allowed, |m| m == "allow"),
+            allowed: !blocked && mode.map_or(self.allowed, |m| matches!(m, "allow" | "type")),
             excluded: mode.map_or(self.excluded, |m| m == "deny"),
         }
     }
@@ -72,7 +73,15 @@ impl Policy {
             };
             let special = v.db.meta.recyclebin_uuid == Some(id.uuid())
                 || v.db.meta.entry_templates_group == Some(id.uuid());
-            groups.insert(id, parent.child(g.custom_data.get(ACCESS), special));
+            let setting = g.custom_data.get(ACCESS);
+            // The type-only permission is valid only on individual entries.
+            groups.insert(
+                id,
+                parent.child(
+                    setting,
+                    special || setting.and_then(value) == Some("v2:type"),
+                ),
+            );
         }
         Self(groups)
     }
@@ -92,6 +101,7 @@ pub fn set_access(v: &mut Vault, r: &Value) -> Result<Value> {
     }
     let rule = match required(r, "mode")? {
         "allow" => Some(item("v1:allow")),
+        "type" if r["kind"] == "entry" => Some(item("v2:type")),
         "deny" => Some(item("v1:deny")),
         "inherit" => None,
         _ => return Err(invalid()),
@@ -206,7 +216,7 @@ fn create(v: &mut Vault, policy: &Policy, args: &Value) -> Result<Value> {
 
 // Permit only fixed fields. Hide obvious provisioning URIs and copies of
 // the configured Base32 seed even if a user pasted them into e.g. Notes.
-fn field<'a>(text: Option<&'a str>, config: Option<&otp::Config>) -> &'a str {
+pub(crate) fn field<'a>(text: Option<&'a str>, config: Option<&otp::Config>) -> &'a str {
     let text = text.unwrap_or("");
     if text
         .as_bytes()
@@ -280,7 +290,13 @@ pub fn call(v: &mut Vault, r: &Value) -> Result<Value> {
             entries.sort_by_key(|e| e.id().uuid());
             let matches = entries
                 .into_iter()
-                .map(|e| project(&e, false))
+                .map(|e| {
+                    let mut row = project(&e, false);
+                    if policy.entry(&e).mode == Some("type") {
+                        row["auto_type_only"] = json!(true);
+                    }
+                    row
+                })
                 .filter(|row| {
                     q.is_empty()
                         || ["title", "username", "url"].iter().any(|key| {
@@ -295,7 +311,10 @@ pub fn call(v: &mut Vault, r: &Value) -> Result<Value> {
             let id = EntryId::from_uuid(uuid(required(args, "id")?)?);
             let e =
                 v.db.entry(id)
-                    .filter(|e| policy.entry(e).allowed)
+                    .filter(|e| {
+                        let access = policy.entry(e);
+                        access.allowed && access.mode != Some("type")
+                    })
                     .ok_or_else(unavailable)?;
             if tool == "get_totp" {
                 return v.otp_code(args).map_err(|_| unavailable());

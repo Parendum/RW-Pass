@@ -1798,7 +1798,9 @@ class _DesktopVaultState extends State<DesktopVault> {
   }
 
   Widget _mcpIcon(McpAccess access, String key) {
-    final label = access.allowed
+    final label = access.allowed && access.mode == 'type'
+        ? 'MCP · Auto-Type only'
+        : access.allowed
         ? (access.mode == 'allow'
               ? 'Shared with MCP'
               : 'Shared with MCP via folder')
@@ -1806,7 +1808,11 @@ class _DesktopVaultState extends State<DesktopVault> {
     return Tooltip(
       message: label,
       child: Icon(
-        access.allowed ? Icons.hub_outlined : Icons.remove_rounded,
+        access.allowed
+            ? (access.mode == 'type'
+                  ? Icons.keyboard_outlined
+                  : Icons.hub_outlined)
+            : Icons.remove_rounded,
         key: ValueKey(key),
         semanticLabel: label,
         size: 15,

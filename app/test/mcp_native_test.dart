@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
+import 'package:rw_pass/mcp_auto_type.dart';
 import 'package:rw_pass/core_bridge.dart';
 import 'package:rw_pass/mcp_service.dart';
 import 'package:rw_pass/vault_controller.dart';
@@ -41,7 +43,10 @@ class _Client {
     p.stdin.writeln(
       jsonEncode({'jsonrpc': '2.0', 'method': 'notifications/initialized'}),
     );
-    expect((await client.rpc('tools/list', {}))['tools'], hasLength(5));
+    expect(
+      (await client.rpc('tools/list', {}))['tools'],
+      hasLength(Platform.isMacOS ? 6 : 5),
+    );
     return client;
   }
 
@@ -78,6 +83,83 @@ class _Client {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final executable = Platform.environment['RW_PASS_MCP'];
+  test(
+    'real MCP helper and encrypted KDBX deliver only a status for Auto-Type',
+    () async {
+      final dir = await Directory('/private/tmp').createTemp('rw-type-');
+      final c = VaultController(core: NativeVaultCore());
+      final calls = <MethodCall>[];
+      var grants = 0;
+      const channel = MethodChannel('test/typing');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return true;
+      });
+      final service = McpService(
+        c,
+        (name, cancelled) async {
+          grants++;
+          return true;
+        },
+        autoType: McpAutoType(channel: channel),
+        runtimeDirectory: Directory('${dir.path}/.rw-pass/runtime'),
+      );
+      addTearDown(() async {
+        messenger.setMockMethodCallHandler(channel, null);
+        await service.setEnabled(false);
+        service.dispose();
+        await c.lock();
+        c.dispose();
+        await dir.delete(recursive: true);
+      });
+      final agent = await _Client.start(executable!, dir.path);
+      await service.setEnabled(true);
+      expect(
+        await c.unlock('${dir.path}/dummy.kdbx', 'fixture', create: true),
+        isTrue,
+      );
+      expect(
+        await service.saveEntry({
+          'title': 'Fixture',
+          'username': 'demo',
+          'password': 'secret',
+          'url': 'https://example.org/login',
+        }, 'type'),
+        isTrue,
+      );
+      final args = {'id': c.vault!.entries.single.id};
+      await agent.call('auto_type', args, true);
+      expect(grants, 0);
+      await service.setAutoType(true);
+      // Approval steals focus, so the first request must not type.
+      await agent.call('auto_type', args, true);
+      expect(calls, isEmpty);
+      await agent.call('get_entry', args, true);
+      await agent.call('get_totp', args, true);
+      expect(await agent.call('auto_type', args), {'sent': true});
+      expect(
+        calls
+            .where((c) => c.method == 'autoTypeSend')
+            .map((c) => c.arguments['value'] ?? '→')
+            .join(),
+        'demo→secret',
+      );
+      calls.clear();
+      await agent.call('auto_type', {...args, 'pattern': '{ENTER}'}, true);
+      await agent.call('auto_type', {...args, 'text': 'test'}, true);
+      expect(await service.setAccess('entry', args['id']!, 'deny'), isTrue);
+      await agent.call('auto_type', args, true);
+      expect(calls.where((c) => c.method == 'autoTypeSend'), isEmpty);
+      expect(grants, 1);
+      await service.setAutoType(false);
+      expect(service.sessions, isEmpty);
+    },
+    skip: executable == null || !Platform.isMacOS
+        ? 'Requires the macOS helper'
+        : false,
+  );
   test(
     'stdio processes, permission changes and unlock lifetimes with a real KDBX',
     () async {

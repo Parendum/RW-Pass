@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'core_bridge.dart';
 import 'mac_file_access.dart';
+import 'mcp_auto_type.dart';
 import 'user_runtime.dart';
 import 'vault_controller.dart';
 
@@ -24,12 +25,38 @@ class McpSession {
 /// Approval is held only by a live socket, for one specific unlocked KDBX.
 /// All permission decisions and projections of vault fields happen in Rust.
 class McpService extends ChangeNotifier {
-  McpService(this.c, this.approve, {this.runtimeDirectory}) {
+  McpService(
+    this.c,
+    this.approve, {
+    this.runtimeDirectory,
+    McpAutoType? autoType,
+  }) : _autoType = autoType ?? McpAutoType() {
     _vaultChanged();
     c.addListener(_vaultChanged);
   }
   final VaultController c;
   final McpApproval approve;
+  final McpAutoType _autoType;
+  bool _typing = false;
+  bool _autoTypeEnabled = false;
+  bool get autoTypeEnabled => _autoTypeEnabled;
+  Future<bool> requestAccessibility() => _autoType.permission(prompt: true);
+
+  Future<void> setAutoType(bool value) async {
+    if (_disposed || !McpAutoType.supported || value == _autoTypeEnabled) {
+      return;
+    }
+    _autoTypeEnabled = value;
+    // A grant made before keyboard access was enabled cannot gain that capability.
+    _revision++;
+    _cancelPrompt();
+    for (final client in _clients) {
+      client._approved = false;
+    }
+    notifyListeners();
+    await c.preferences?.setBool('mcpAutoType', value);
+  }
+
   final Directory? runtimeDirectory;
   static bool get supported =>
       !MacFileAccess.sandboxed &&
@@ -76,6 +103,8 @@ class McpService extends ChangeNotifier {
   }
 
   Future<void> restore() async {
+    _autoTypeEnabled =
+        McpAutoType.supported && c.preferences?.getBool('mcpAutoType') == true;
     if (!_disposed &&
         supported &&
         c.preferences?.getBool('mcpEnabled') == true) {
@@ -244,6 +273,7 @@ class McpService extends ChangeNotifier {
           'get_entry',
           'get_totp',
           'create_entry',
+          'auto_type',
         }.contains(decoded[1])) {
       client._socket.writeln('{"error":"Invalid tool request."}');
       return;
@@ -271,7 +301,13 @@ class McpService extends ChangeNotifier {
 
     const expired = 'Session ended. Unlock RW Pass and request access again.';
     if (!valid()) return fail(expired);
-    if (c.busy || _pending != null) return fail('RW Pass is busy. Try again.');
+    final typing = decoded[1] == 'auto_type';
+    if (typing && !_autoTypeEnabled) {
+      return fail('Enable Auto-Type in RW Pass Settings → MCP on macOS.');
+    }
+    if (c.busy || _typing || _pending != null) {
+      return fail('RW Pass is busy. Try again.');
+    }
     if (!client._approved) {
       final prompt = Completer<void>();
       _asking = client;
@@ -289,6 +325,12 @@ class McpService extends ChangeNotifier {
       if (!granted) return fail('Access denied.');
       client._approved = true;
       notifyListeners();
+      // The approval dialog took the focus away from the destination.
+      if (typing) {
+        return fail(
+          'Session approved. No keys sent. Focus the target field before requesting Auto-Type.',
+        );
+      }
     }
     if (!valid() || c.busy) return fail('Vault unavailable. Try again.');
     final tool = decoded[1] as String;
@@ -300,7 +342,39 @@ class McpService extends ChangeNotifier {
     final operation = c.operationRevision;
     try {
       dynamic result;
-      if (tool == 'create_entry') {
+      if (typing) {
+        _typing = true;
+        bool current() =>
+            valid() &&
+            client._approved &&
+            !c.busy &&
+            _autoTypeEnabled &&
+            c.operationRevision == operation;
+        try {
+          if (!await _autoType.permission()) {
+            return fail(
+              'Allow RW Pass in macOS Privacy & Security → Accessibility.',
+            );
+          }
+          if (!current()) return fail(expired);
+          final plan = await c.core.call('mcp_auto_type', args);
+          if (!await _autoType.send(plan, current)) {
+            return fail(
+              'Auto-Type stopped. Check the focused field and HTTPS origin. Partial input is possible. Do not retry automatically.',
+            );
+          }
+          result = {'sent': true};
+        } on CoreException catch (e) {
+          if (e.code == 'auto_type_expiring') {
+            return fail('Code expiring. No keys sent. Wait for the next code.');
+          }
+          return fail(
+            'Check entry access, HTTPS URL, pattern and required fields.',
+          );
+        } finally {
+          _typing = false;
+        }
+      } else if (tool == 'create_entry') {
         final epoch = c.sessionRevision;
         final ok = await c.run(() async {
           if (!valid()) throw const CoreException(expired);

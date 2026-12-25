@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'mcp_service.dart';
+import 'mcp_auto_type.dart';
 import 'models.dart';
 
 String _summary(Vault vault) {
@@ -13,8 +14,9 @@ Future<bool> confirmMcp(
   BuildContext context,
   Vault vault,
   String client,
-  Future<void> cancelled,
-) async {
+  Future<void> cancelled, {
+  bool autoType = false,
+}) async {
   final navigator = Navigator.of(context);
   final route = DialogRoute<bool>(
     context: context,
@@ -37,8 +39,12 @@ Future<bool> confirmMcp(
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const Text(
-              'This client can read shared passwords, notes and current 2FA codes, and create new shared entries. New sharing rules apply immediately.',
+              'This client can read shared passwords, notes and current 2FA codes, except on Auto-Type only entries. It can also create entries. Sharing changes apply immediately.',
             ),
+            if (autoType)
+              const Text(
+                'Auto-Type can send keystrokes to focused fields on matching HTTPS sites, including for Auto-Type only entries.',
+              ),
             const SizedBox(height: 12),
             const Text(
               'The agent may send secrets to its provider or save them in chat history. Access ends on lock, disconnect or revocation in Settings → MCP.',
@@ -90,6 +96,42 @@ class McpSettings extends StatelessWidget {
             value: service.enabled,
             onChanged: service.changing ? null : service.setEnabled,
           ),
+          if (McpAutoType.supported && service.enabled) ...[
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Enable Auto-Type'),
+              subtitle: const Text(
+                'Allow agents to type on matching HTTPS sites. Changing this setting resets session approvals. Choose a pattern in Edit entry.',
+              ),
+              value: service.autoTypeEnabled,
+              onChanged: service.setAutoType,
+            ),
+            if (service.autoTypeEnabled)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('macOS Accessibility'),
+                subtitle: const Text(
+                  'Allow RW Pass in System Settings → Privacy & Security → Accessibility.',
+                ),
+                trailing: OutlinedButton(
+                  onPressed: () async {
+                    final allowed = await service.requestAccessibility();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            allowed
+                                ? 'Accessibility is enabled.'
+                                : 'Allow RW Pass in macOS Accessibility settings.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  child: const Text('Check access'),
+                ),
+              ),
+          ],
           if (service.error case final message?)
             Text(
               message,

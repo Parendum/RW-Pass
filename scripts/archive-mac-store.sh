@@ -13,6 +13,7 @@ if [[ "${2:-}" != --verify ]]; then
   xcodebuild -workspace app/macos/Runner.xcworkspace -scheme Runner \
     -configuration Release -destination 'generic/platform=macOS' \
     -archivePath "$archive" -allowProvisioningUpdates \
+    'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) RW_PASS_APP_STORE' \
     RW_PASS_RUNNER_ENTITLEMENTS=Runner/AppStore.entitlements \
     ENABLE_HARDENED_RUNTIME=YES ONLY_ACTIVE_ARCH=NO archive
 fi

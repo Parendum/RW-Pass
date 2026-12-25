@@ -74,13 +74,14 @@ data already delivered. An in-progress write may finish after a disconnect.
   **Use parent MCP rule** clears an override. At the root, use **Reset MCP
   rule** to return to private by default. An explicitly shared subfolder or
   entry stays shared even if you exclude its parent.
-- In **Edit entry**, choose **Folder** to inherit, **On** to share explicitly
+- In **Edit entry**, choose **Folder** to inherit, **On** to share explicitly,
+  **Type only** on direct macOS builds to allow typing and metadata searches,
   or **Off** to keep it private. **Save entry** writes the change together
   with other edits. **Cancel** discards it.
 - A hub icon beside the folder count or in the **MCP** column means shared,
-  including inherited access. A dash in that column means private. Hover for
-  details or click the header to sort. Right-click the header to show or
-  hide the column.
+  including inherited access. A keyboard marks **Type only** entries. A dash
+  means private. Hover for details or click the header to sort. Right-click
+  the header to show or hide the column.
 - Rules travel with the encrypted KDBX. The enable switch and connection grants
   are local. Review permissions after importing or synchronizing a vault.
 - All authorized clients of this vault see the same shared set. Changes take
@@ -91,14 +92,62 @@ data already delivered. An in-progress write may finish after a disconnect.
   follow normal rules. Agents can alternatively select a shared folder.
   Excluding the inbox prevents default creation there.
 
+## Auto-Type on direct macOS builds
+
+1. Enable **Settings → MCP → Enable Auto-Type**. It starts off. Use **Check
+   access** and grant Accessibility to the copy of RW Pass you intend to run.
+   Changing the switch ends prior approvals.
+2. Open **Edit entry** and set its URL to the HTTPS login page. Check the
+   hostname and port, including any dedicated authentication subdomain.
+   Choose **Type only** to keep the entry searchable while blocking
+   `get_entry` and `get_totp`. This is an explicit entry rule. **On** also
+   allows those two tools. The keyboard icon means **Type only**.
+3. Choose an **Auto-Type pattern**. The default uses the nearest KDBX folder
+   sequence or `{USERNAME}{TAB}{PASSWORD}`. Save the entry. This uses the
+   standard KDBX Auto-Type settings, so edits can affect other KeePass clients.
+4. Search for the entry first to approve the session. Put the matching
+   page in the foreground and focus the first empty field. If Auto-Type
+   itself opened the approval dialog, no keys were sent. Restore focus first.
+
+An example call to `auto_type` uses `{"id":"<entry UUID>"}`. The optional
+`pattern` selects `entry` (saved sequence), `login` (username, Tab, password),
+`username`, `password` or `totp`. Use `totp` on a separate second-factor
+screen at the same origin. The agent cannot provide text, a target URL,
+arbitrary keystrokes or a custom sequence. The user can build a custom
+sequence in the editor with each of `{USERNAME}`, `{PASSWORD}` and `{TOTP}`
+at most once and one to three `{TAB}` tokens between fields. For example,
+`{USERNAME}{TAB}{TAB}{PASSWORD}` can skip a checkbox.
+
+A disabled entry or folder Auto-Type setting blocks typing. The saved pattern
+ignores a final `{ENTER}` on imported sequences. Other unsupported tokens
+cause the saved sequence to fail. Window associations are preserved and
+ignored. RW Pass does not press Enter or use the clipboard. A page may
+submit itself when filled. The response `{"sent":true}` only confirms that
+events were posted. Check the form before continuing. On failure check for
+partial input before deciding whether to repeat the operation.
+
+The direct Mac app checks the foreground process signature, window,
+accessible web area, exact HTTPS origin and focused control. It requires a
+secure text field for passwords. It stops on unexpected focus changes.
+Safari, Chrome, Firefox, Edge, Brave and the Codex desktop app are eligible
+when their signed builds expose these properties. Background tabs, apps
+without a verifiable web origin and virtual focus alone are unsupported.
+The macOS App Store build excludes the keyboard driver.
+
+**Type only limits what MCP returns.** The site receives the typed input.
+A client with browser control may still inspect fields, capture keystrokes or
+use the signed-in session. Focus can change between checking and posting an
+event. Use trusted agents and sites. Avoid switching windows while typing.
+
 ## Tools
 
 | Tool | Input and output |
 | --- | --- |
-| `search_entries` | Optional `query` matches title, username or URL. Returns shared IDs, titles, usernames, URLs and TOTP availability. |
+| `search_entries` | Optional `query` matches title, username or URL. Returns shared IDs, titles, usernames, URLs and TOTP availability. Restricted entries include `auto_type_only: true`. |
 | `list_folders` | Returns names and IDs of shared destinations. |
 | `get_entry` | Entry `id`. Returns the visible fields plus password and notes. |
 | `get_totp` | Entry `id`. Returns the current code and validity information. |
+| `auto_type` | Direct macOS only. Entry `id` and optional `pattern`. Sends keys to the focused HTTPS form and returns status only. |
 | `create_entry` | Required `title`. Optional `username`, `password`, `url`, `notes` and `group_id`. Returns a new ID after local encrypted save. |
 
 Both lists take an optional nonnegative `offset` and return up to 50 items.
